@@ -10,6 +10,7 @@ from .config import settings
 from .middleware import LoggingMiddleware, RequestIDMiddleware
 from .routes.functions import router as functions_router
 from .services import ExpirySweeper, TaskManager, TaskWorker
+from .services.deepseek_client import close_deepseek_client
 
 # Configure structured logging
 structlog.configure(
@@ -80,6 +81,10 @@ async def lifespan(app: FastAPI):
         if task_manager:
             await task_manager.shutdown()
             logger.info("TaskManager shutdown")
+
+        # Close DeepSeek client
+        await close_deepseek_client()
+        logger.info("DeepSeek client closed")
 
         logger.info("Application shutdown complete")
 

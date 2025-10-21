@@ -8,6 +8,7 @@ import structlog
 
 from ..config import settings
 from ..models.task import TaskRecord, TaskStatus
+from .deepseek_executor import DeepSeekError, DeepSeekTimeoutError, get_deepseek_executor
 from .queue import TaskManager
 
 logger = structlog.get_logger(__name__)
@@ -28,7 +29,7 @@ class TaskWorker:
             executor: Task execution function (for testing/mock)
         """
         self.task_manager = task_manager
-        self.executor = executor or self._default_executor
+        self.executor = executor or self._deepseek_executor
         self.worker_tasks: list[asyncio.Task] = []
         self.running_count = 0
         self.max_workers = settings.workers
@@ -176,6 +177,35 @@ class TaskWorker:
                     timeout=self.running_timeout,
                 )
 
+            except DeepSeekTimeoutError as e:
+                # DeepSeek API timeout
+                await self.task_manager.transition_task(task_id, TaskStatus.FAILED)
+                task.set_error("APITimeout", str(e), {"error_type": "deepseek_timeout"})
+                await self.task_manager.update_task(task_id, error=task.error, expires_at=task.expires_at)
+
+                logger.error(
+                    "DeepSeek API timeout",
+                    task_id=task_id,
+                    function=task.function,
+                    worker=worker_name,
+                    error=str(e),
+                )
+
+            except DeepSeekError as e:
+                # DeepSeek API error
+                await self.task_manager.transition_task(task_id, TaskStatus.FAILED)
+                task.set_error("APIError", str(e), {"error_type": "deepseek_api", "api_error_type": getattr(e, 'error_type', 'unknown')})
+                await self.task_manager.update_task(task_id, error=task.error, expires_at=task.expires_at)
+
+                logger.error(
+                    "DeepSeek API error",
+                    task_id=task_id,
+                    function=task.function,
+                    worker=worker_name,
+                    error=str(e),
+                    error_type=getattr(e, 'error_type', 'unknown'),
+                )
+
             except Exception as e:
                 # Task failed with exception
                 await self.task_manager.transition_task(task_id, TaskStatus.FAILED)
@@ -222,9 +252,8 @@ class TaskWorker:
             )
             raise
 
-    @staticmethod
-    async def _default_executor(function: str, input_text: str, options: dict[str, Any] | None) -> str:
-        """Default task executor (placeholder for future implementation).
+    async def _deepseek_executor(self, function: str, input_text: str, options: dict[str, Any] | None) -> str:
+        """DeepSeek task executor.
 
         Args:
             function: Function to execute
@@ -234,7 +263,22 @@ class TaskWorker:
         Returns:
             Execution result
         """
-        # This is a placeholder that will be replaced with actual DeepSeek integration
+        executor = get_deepseek_executor()
+        return await executor.execute_function(function, input_text, options)
+
+    @staticmethod
+    async def _default_executor(function: str, input_text: str, options: dict[str, Any] | None) -> str:
+        """Default task executor (placeholder for testing).
+
+        Args:
+            function: Function to execute
+            input_text: Input text
+            options: Function options
+
+        Returns:
+            Execution result
+        """
+        # This is a placeholder for testing without DeepSeek API
         await asyncio.sleep(0.1)  # Simulate some work
 
         if function == "zh2en":

@@ -9,17 +9,47 @@ ECT_LLM/
 │   ├── main.py                # FastAPI 应用入口
 │   ├── config.py               # 配置模块
 │   ├── middleware.py          # 中间件（请求ID、日志）
-│   └── routes/                # 路由模块
-│       └── __init__.py
+│   ├── models/                # 数据模型
+│   │   └── task.py            # 任务数据模型
+│   ├── routes/                # 路由模块
+│   │   └── functions.py       # 功能路由
+│   ├── schemas/               # 请求/响应模式
+│   │   ├── errors.py          # 错误模式
+│   │   ├── functions.py       # 功能元数据
+│   │   ├── requests.py        # 请求模式
+│   │   └── responses.py       # 响应模式
+│   ├── services/              # 服务层
+│   │   ├── cleanup.py         # 任务清理服务
+│   │   ├── deepseek_client.py # DeepSeek HTTP客户端
+│   │   ├── deepseek_executor.py # DeepSeek业务逻辑
+│   │   ├── queue.py           # 任务队列管理
+│   │   └── worker.py          # 任务工作者
+│   └── utils/                 # 工具模块
+│       └── ids.py             # ID生成工具
 ├── configs/                    # 配置文件
 │   └── settings.py            # 应用设置
 ├── tests/                     # 测试代码
 │   ├── __init__.py
-│   └── test_smoke.py          # 冒烟测试
+│   ├── schemas/               # 模式测试
+│   ├── services/              # 服务测试
+│   │   ├── test_deepseek_client.py       # DeepSeek客户端测试
+│   │   ├── test_deepseek_executor.py      # DeepSeek执行器测试
+│   │   ├── test_deepseek_integration.py   # 集成测试
+│   │   ├── test_deepseek_examples.py     # 示例测试
+│   │   ├── test_queue_basic.py          # 队列基础测试
+│   │   ├── test_ttl_cleanup.py           # TTL清理测试
+│   │   └── test_worker_lifecycle.py      # Worker生命周期测试
+│   ├── test_smoke.py          # 冒烟测试
+│   └── utils/                 # 工具测试
 ├── scripts/                   # 脚本文件
 │   └── dev.sh                 # 开发服务器启动脚本
 ├── docs/                      # 文档
+│   ├── 开发大计划.md           # 开发计划文档
+│   ├── API接口文档.md          # 开发计划文档
 │   ├── architecture.md        # 架构文档
+│   ├── deepseek.md            # DeepSeek API 集成文档
+│   ├── DeepSeek_Integration_Guide.md     # 集成指南
+│   ├── DeepSeek_Implementation_Summary.md # 实现摘要
 │   ├── protocol.md            # 协议与数据模型文档
 │   └── overview.md            # 项目概览
 ├── .github/workflows/          # CI 工作流
@@ -36,11 +66,14 @@ ECT_LLM/
 
 - **Web 框架**: FastAPI
 - **ASGI 服务器**: Uvicorn
+- **AI 集成**: DeepSeek API (翻译、摘要)
+- **HTTP 客户端**: httpx (异步、连接池)
 - **配置管理**: Pydantic Settings + python-dotenv
-- **日志**: Structlog
+- **日志**: Structlog (结构化JSON日志)
 - **代码质量**: Ruff (linting + formatting), Black (formatting)
 - **测试**: Pytest + pytest-asyncio
 - **请求追踪**: ULID-based Request ID
+- **重试机制**: Tenacity (指数退避)
 - **CI/CD**: GitHub Actions
 
 ## 核心功能
@@ -63,6 +96,20 @@ ECT_LLM/
 - 支持环境变量和 `.env` 文件
 - 类型安全的配置验证
 - 缓存机制提高性能
+
+### 5. DeepSeek AI 功能
+- **翻译服务**: 中文↔英文双向翻译
+- **文本摘要**: 智能文本摘要，支持多种输出格式
+- **语言检测**: 自动识别输入语言
+- **异步处理**: 高并发异步任务处理
+- **错误恢复**: 智能重试和错误处理
+
+### 6. 任务队列系统
+- 异步任务队列
+- 并发工作者池
+- 任务状态管理
+- TTL 自动清理
+- 超时控制
 
 ## 开发工作流
 
@@ -94,6 +141,15 @@ make test
 - 支持多个 Python 版本测试 (3.11, 3.12, 3.13)
 - 自动运行 linting、格式化检查和测试
 
+### DeepSeek 测试
+```bash
+# 运行 DeepSeek 相关测试
+python -m pytest tests/services/test_deepseek_* -v
+
+# 运行示例测试
+python -m pytest tests/test_deepseek_examples.py -v -s
+```
+
 ## 环境配置
 
 ### 必需的环境变量
@@ -109,27 +165,18 @@ make test
 - `TIMEOUT_MS`: 超时时间毫秒 (默认: 30000)
 - `LOG_LEVEL`: 日志级别 (默认: INFO)
 
-## 后续开发阶段
+## 开发状态
 
-### 第二阶段：任务管理服务
-- 任务队列实现
-- 任务状态管理
-- 并发控制
+### ✅ 已完成阶段
+- **第一阶段**: 项目基础与环境准备
+- **第二阶段**: 协议与数据模型落地
+- **第三阶段**: 任务队列与并发执行框架
+- **第四阶段**: DeepSeek API 集成
 
-### 第三阶段：DeepSeek API 集成
-- API 客户端封装
-- 错误处理和重试机制
-- 请求/响应模型定义
-
-### 第四阶段：用户 API 路由
-- 路由实现
-- 请求验证
-- 响应格式化
-
-### 第五阶段：测试和优化
-- 完整测试覆盖
-- 性能优化
-- 部署配置
+### 🚧 后续开发阶段
+- **第五阶段**: 流式处理和任务提交端点
+- **第六阶段**: 性能优化和监控增强
+- **第七阶段**: 部署配置和运维支持
 
 ## 设计原则
 

@@ -4,7 +4,7 @@ FastAPI + Uvicorn 统一工程脚手架项目
 
 ## 项目简介
 
-本项目是基于 FastAPI 和 Uvicorn 的 LLM 应用服务，提供统一的 API 接口用于处理大语言模型相关的任务。项目采用现代化的 Python 开发最佳实践，包含完整的代码质量保证、CI/CD 流程和可观测性支持。
+本项目是基于 FastAPI 和 Uvicorn 的 LLM 应用服务，提供统一的 API 接口用于处理大语言模型相关的任务。项目集成了 DeepSeek API，支持中文↔英文翻译和智能文本摘要功能。项目采用现代化的 Python 开发最佳实践，包含完整的代码质量保证、CI/CD 流程和可观测性支持。
 
 ## 快速开始
 
@@ -72,6 +72,28 @@ ECT_LLM/
 ### 健康检查
 - `GET /health` - 服务健康状态检查
 - `GET /` - 服务根信息
+- `GET /v1/functions` - 获取支持的功能列表
+
+### DeepSeek 功能
+- **翻译服务**:
+  - `zh2en`: 中文到英文翻译
+  - `en2zh`: 英文到中文翻译
+- **文本摘要**:
+  - 支持多种输出格式（项目符号、段落、JSON结构化）
+  - 自动语言检测，输出语言与输入语言匹配
+
+### 使用示例
+```bash
+# 中文到英文翻译
+curl -X POST "http://localhost:8000/v1/functions" \
+  -H "Content-Type: application/json" \
+  -d '{"function": "zh2en", "input": "你好世界", "options": null}'
+
+# 文本摘要
+curl -X POST "http://localhost:8000/v1/functions" \
+  -H "Content-Type: application/json" \
+  -d '{"function": "summarize", "input": "长文本...", "options": {"format": "bullets", "length": "short"}}'
+```
 
 ### 请求追踪
 所有请求都会自动添加 `X-Request-Id` 响应头，用于请求追踪和调试。
@@ -102,8 +124,17 @@ ECT_LLM/
 - [x] 队列容量限制与并发控制
 - [x] 74 个单元测试覆盖
 
+### ✅ 第四阶段：DeepSeek API 集成 (已完成)
+- [x] DeepSeek API 客户端封装 (httpx + 重试逻辑)
+- [x] 中文 ↔ 英文翻译功能 (zh2en, en2zh)
+- [x] 智能文本摘要功能 (多格式输出支持)
+- [x] 提示词工程和语言自动检测
+- [x] 全面错误处理和异常管理
+- [x] JSON 结构化输出验证
+- [x] 配置化部署和环境变量管理
+- [x] 完整测试覆盖和文档
+
 ### 🚧 后续阶段
-- **第四阶段**: DeepSeek API 集成
 - **第五阶段**: 流式处理和任务提交端点
 
 详见 [docs/architecture.md](docs/architecture.md) 和开发计划文档
@@ -114,6 +145,8 @@ ECT_LLM/
 - **可观测性**: 结构化 JSON 日志 + ULID 请求追踪
 - **代码质量**: Ruff + Black + Pytest 自动化质量保证
 - **现代化**: Python 3.11+ 异步编程最佳实践
+- **AI 集成**: DeepSeek API 集成，支持翻译和摘要功能
+- **高性能**: HTTP 连接池、异步处理、智能重试机制
 - **容器就绪**: 支持 Docker 部署（后续阶段）
 
 ## 贡献指南
