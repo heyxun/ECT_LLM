@@ -1,0 +1,132 @@
+# ECT_LLM
+
+FastAPI + Uvicorn 统一工程脚手架项目
+
+## 项目简介
+
+本项目是基于 FastAPI 和 Uvicorn 的 LLM 应用服务，提供统一的 API 接口用于处理大语言模型相关的任务。项目采用现代化的 Python 开发最佳实践，包含完整的代码质量保证、CI/CD 流程和可观测性支持。
+
+## 快速开始
+
+### 环境要求
+- Python ≥ 3.11
+- git, make, curl
+
+### 安装和运行
+
+```bash
+# 1. 克隆项目
+git clone <repository-url>
+cd ECT_LLM
+
+# 2. 创建虚拟环境
+python -m venv .venv
+source .venv/bin/activate  # Linux/Mac
+# 或 .venv\Scripts\activate  # Windows
+
+# 3. 安装依赖
+make install
+# 或手动安装
+# pip install -r requirements.txt
+
+# 4. 配置环境变量
+cp .env.example .env
+# 编辑 .env 文件，至少需要配置 DEEPSEEK_API_KEY
+
+# 5. 启动开发服务器
+make dev
+# 或
+uvicorn src.app.main:app --reload
+
+# 6. 访问 API 文档
+# 浏览器打开: http://localhost:8000/docs
+```
+
+### 测试和质量检查
+
+```bash
+# 运行测试
+make test
+
+# 代码格式化
+make fmt
+
+# 代码检查
+make lint
+```
+
+## 项目结构
+
+```
+ECT_LLM/
+├── src/app/           # 应用核心代码
+├── tests/             # 测试代码
+├── configs/           # 配置文件
+├── scripts/           # 脚本文件
+├── docs/              # 文档
+└── .github/workflows/ # CI 工作流
+```
+
+## API 端点
+
+### 健康检查
+- `GET /health` - 服务健康状态检查
+- `GET /` - 服务根信息
+
+### 请求追踪
+所有请求都会自动添加 `X-Request-Id` 响应头，用于请求追踪和调试。
+
+## 开发计划
+
+### ✅ 第一阶段：项目基础与环境准备 (已完成)
+- [x] FastAPI + Uvicorn 工程脚手架
+- [x] 配置管理和环境变量
+- [x] 结构化日志和请求追踪
+- [x] 代码质量工具配置
+- [x] CI/CD 基础流程
+
+### ✅ 第二阶段：协议与数据模型落地 (已完成)
+- [x] 请求/响应 Schema 定义与验证
+- [x] tsk_/req_ ULID ID 校验系统
+- [x] 统一响应包装和错误处理
+- [x] 函数元数据模型
+- [x] GET /v1/functions 端点
+- [x] 52 个单元测试覆盖
+
+### ✅ 第三阶段：任务队列与并发执行框架 (已完成)
+- [x] TaskManager 任务队列与状态管理
+- [x] TaskWorker 并发 Worker 池
+- [x] 执行超时与错误处理机制
+- [x] ExpirySweeper TTL 自动清理
+- [x] 任务生命周期 pending → running → succeeded/failed
+- [x] 队列容量限制与并发控制
+- [x] 74 个单元测试覆盖
+
+### 🚧 后续阶段
+- **第四阶段**: DeepSeek API 集成
+- **第五阶段**: 流式处理和任务提交端点
+
+详见 [docs/architecture.md](docs/architecture.md) 和开发计划文档
+
+## 技术特性
+
+- **类型安全**: 使用 Pydantic 进行配置和数据验证
+- **可观测性**: 结构化 JSON 日志 + ULID 请求追踪
+- **代码质量**: Ruff + Black + Pytest 自动化质量保证
+- **现代化**: Python 3.11+ 异步编程最佳实践
+- **容器就绪**: 支持 Docker 部署（后续阶段）
+
+## 贡献指南
+
+1. Fork 项目
+2. 创建特性分支 (`git checkout -b feature/amazing-feature`)
+3. 提交更改 (`git commit -m 'Add some amazing feature'`)
+4. 推送到分支 (`git push origin feature/amazing-feature`)
+5. 打开 Pull Request
+
+确保所有检查通过：
+```bash
+make lint    # 代码检查
+make fmt     # 代码格式化
+make test    # 运行测试
+```

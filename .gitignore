@@ -1,0 +1,79 @@
+# Python common
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+venv*/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Installer / compiled
+*.so
+*.pyc
+
+# Testing / coverage
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.pytest_cache/
+.hypothesis/
+
+# Jupyter
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+
+# Logs and databases
+*.log
+*.sqlite3
+*.db
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+secrets.json
+local_settings.py
+
+# Editor & OS files
+.vscode/
+.idea/
+*.sublime-*
+.DS_Store
+Thumbs.db
+
+# ML / LLM artifacts
+*.pt
+*.pth
+*.ckpt
+*.bin
+checkpoints/
+models/
+weights/
+saved_models/
+
+# Data / caches / large files
+data/
+raw_data/
+processed_data/
+*.npy
+*.npz
+*.h5
+*.hdf5
+*.tar.gz
+*.zip
+
+# Misc
+pip-selfcheck.json
