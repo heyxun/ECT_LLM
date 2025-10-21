@@ -6,7 +6,7 @@ from ..schemas.functions import get_supported_functions
 from ..schemas.responses import FunctionsResponse, SuccessResponse
 from ..utils.ids import generate_request_id
 
-router = APIRouter(prefix="/v1", tags=["functions"])
+router = APIRouter(tags=["functions"])
 
 
 @router.get("/functions", response_model=SuccessResponse[FunctionsResponse])

@@ -10,6 +10,7 @@ class ErrorCode:
 
     # Client errors (4xx)
     BAD_REQUEST = "BadRequest"
+    UNPROCESSABLE_ENTITY = "UnprocessableEntity"
     NOT_FOUND = "NotFound"
     CONFLICT = "Conflict"
     TOO_MANY_REQUESTS = "TooManyRequests"

@@ -3,12 +3,15 @@
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 
 from configs.settings import settings
 from src.app.middleware import LoggingMiddleware, RequestIDMiddleware
-from src.app.routes.functions import router as functions_router
+from src.app.routes import api_router
+from src.app.schemas.errors import AppError
 from src.app.services import ExpirySweeper, TaskManager, TaskWorker
 from src.app.services.deepseek_client import close_deepseek_client
 
@@ -97,12 +100,80 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Add exception handlers
+@app.exception_handler(AppError)
+async def app_error_handler(request, exc: AppError):
+    """Handle custom application errors."""
+    from src.app.schemas.errors import ErrorResponse
+
+    request_id = getattr(request.state, "request_id", "unknown")
+
+    logger.error(
+        "Application error",
+        request_id=request_id,
+        error_code=exc.code,
+        error_message=exc.message,
+        status_code=exc.status_code,
+        details=exc.details,
+        path=str(request.url),
+        method=request.method
+    )
+
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=ErrorResponse(
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+            requestId=request_id
+        ).model_dump()
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Convert request validation errors to standardized UnprocessableEntity responses."""
+    from src.app.schemas.errors import ErrorResponse, ErrorCode
+
+    request_id = getattr(request.state, "request_id", "unknown")
+
+    # Process errors to make them JSON serializable
+    serializable_errors = []
+    for error in exc.errors():
+        serializable_error = error.copy()
+        # Remove non-serializable objects from ctx
+        if 'ctx' in serializable_error and 'error' in serializable_error['ctx']:
+            serializable_error['ctx'] = {
+                k: str(v) if k == 'error' else v
+                for k, v in serializable_error['ctx'].items()
+            }
+        serializable_errors.append(serializable_error)
+
+    logger.warning(
+        "Request validation error",
+        request_id=request_id,
+        errors=serializable_errors,
+        body=exc.body,
+        path=str(request.url),
+        method=request.method,
+    )
+
+    return JSONResponse(
+        status_code=422,
+        content=ErrorResponse(
+            code=ErrorCode.UNPROCESSABLE_ENTITY,
+            message="Invalid request parameters",
+            details={"errors": serializable_errors},
+            requestId=request_id,
+        ).model_dump()
+    )
+
 # Add custom middleware
 app.add_middleware(LoggingMiddleware)
 app.add_middleware(RequestIDMiddleware)
 
 # Add routers
-app.include_router(functions_router)
+app.include_router(api_router)
 
 # Add CORS middleware
 app.add_middleware(

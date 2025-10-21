@@ -21,6 +21,13 @@ def is_valid_ulid(ulid_str: str) -> bool:
     return True
 
 
+def validate_ulid(ulid_str: str) -> str:
+    """Validate ULID string and return it if valid, raise ValueError otherwise."""
+    if not is_valid_ulid(ulid_str):
+        raise ValueError(f"Invalid ULID: {ulid_str}")
+    return ulid_str
+
+
 def validate_task_id(task_id: str) -> bool:
     """Validate task ID format: 'tsk_' prefix + valid ULID."""
     if not isinstance(task_id, str):

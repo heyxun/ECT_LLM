@@ -72,7 +72,11 @@ ECT_LLM/
 ### 健康检查
 - `GET /health` - 服务健康状态检查
 - `GET /` - 服务根信息
+
+### 核心功能端点
 - `GET /v1/functions` - 获取支持的功能列表
+- `POST /v1/tasks/{function}/{task_id}` - 提交异步任务
+- `POST /v1/stream` - 订阅任务结果流（Server-Sent Events）
 
 ### DeepSeek 功能
 - **翻译服务**:
@@ -83,17 +87,73 @@ ECT_LLM/
   - 自动语言检测，输出语言与输入语言匹配
 
 ### 使用示例
-```bash
-# 中文到英文翻译
-curl -X POST "http://localhost:8000/v1/functions" \
-  -H "Content-Type: application/json" \
-  -d '{"function": "zh2en", "input": "你好世界", "options": null}'
 
-# 文本摘要
-curl -X POST "http://localhost:8000/v1/functions" \
-  -H "Content-Type: application/json" \
-  -d '{"function": "summarize", "input": "长文本...", "options": {"format": "bullets", "length": "short"}}'
+#### 1. 获取功能列表
+```bash
+curl -X GET "http://localhost:8000/v1/functions"
 ```
+
+#### 2. 提交翻译任务
+```bash
+# 生成任务 ID
+TASK_ID="tsk_$(python -c "import ulid2; print(ulid2.generate_ulid_as_base32())")"
+
+# 提交中文到英文翻译任务
+curl -X POST "http://localhost:8000/v1/tasks/zh2en/$TASK_ID" \
+  -H "Content-Type: application/json" \
+  -d '{"input": "你好世界，这是一个测试。"}'
+```
+
+#### 3. 提交摘要任务
+```bash
+# 生成任务 ID
+TASK_ID="tsk_$(python -c "import ulid2; print(ulid2.generate_ulid_as_base32())")"
+
+# 提交文本摘要任务
+curl -X POST "http://localhost:8000/v1/tasks/summarize/$TASK_ID" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "input": "人工智能是计算机科学的一个分支...",
+    "options": {
+      "format": "bullets",
+      "length": "short"
+    }
+  }'
+```
+
+#### 4. 订阅流式结果
+```bash
+# 订阅任务结果的 Server-Sent Events
+curl -X POST "http://localhost:8000/v1/stream" \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream" \
+  -d '{"taskId": "tsk_01K82MQ7ACRGSCG6ZNJYJV5J02"}' \
+  --no-buffer
+```
+
+#### 5. 完整工作流程示例
+```bash
+# 1. 获取功能列表
+curl -X GET "http://localhost:8000/v1/functions"
+
+# 2. 生成任务 ID并提交任务
+TASK_ID="tsk_$(python -c "import ulid2; print(ulid2.generate_ulid_as_base32())")"
+
+# 3. 提交任务并立即订阅流式结果
+{
+  curl -X POST "http://localhost:8000/v1/tasks/en2zh/$TASK_ID" \
+    -H "Content-Type: application/json" \
+    -d '{"input": "Hello world, this is a test."}';
+
+  curl -X POST "http://localhost:8000/v1/stream" \
+    -H "Content-Type: application/json" \
+    -H "Accept: text/event-stream" \
+    -d "{\"taskId\": \"$TASK_ID\"}" \
+  --no-buffer;
+}
+```
+
+- 更多命令行示例可参考 `docs/api_examples.md`。
 
 ### 请求追踪
 所有请求都会自动添加 `X-Request-Id` 响应头，用于请求追踪和调试。
@@ -138,8 +198,17 @@ curl -X POST "http://localhost:8000/v1/functions" \
 - [x] 连接池优化和性能调优
 - [x] SSE 解析器和流式响应处理
 
+### ✅ 第五阶段：API 路由实现 (已完成)
+- [x] 路由结构搭建和版本管理
+- [x] GET /v1/functions 功能列表端点
+- [x] POST /v1/tasks/{function}/{id} 任务提交端点
+- [x] POST /v1/stream 流式订阅端点
+- [x] 依赖注入和错误处理集成
+- [x] 全面的路由测试覆盖
+- [x] 统一响应格式和状态码处理
+
 ### 🚧 后续阶段
-- **第五阶段**: 流式处理和任务提交端点
+- **第六阶段**: 性能优化和监控增强
 
 详见 [docs/architecture.md](docs/architecture.md) 和开发计划文档
 

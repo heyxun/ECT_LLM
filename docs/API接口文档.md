@@ -45,7 +45,7 @@
   - X-Accel-Buffering: no
 
 ### 1.2 统一错误模型
-- 状态码：400/404/409/429/500/502/503/504
+- 状态码：400/404/409/422/429/500/502/503/504
 - 错误响应体
 ```json
 {
@@ -56,7 +56,8 @@
 }
 ```
 - 常见错误码说明
-  - BadRequest（400）：参数缺失/类型错误/长度超限/非法字符
+  - BadRequest（400）：业务逻辑错误（如任务 ID 格式错误、选项不支持等）
+  - UnprocessableEntity（422）：请求参数验证错误（字段缺失/类型错误/长度超限/非法字符）
   - NotFound（404）：任务不存在或已过期
   - Conflict（409）：资源状态冲突（如任务 ID 已存在、已完成任务再请求流式）
   - TooManyRequests（429）：队列已满
@@ -177,7 +178,8 @@
   - 成功（202）：同上
 
 - 可能错误（共通）
-  - 400 BadRequest：字段缺失/非法、长度超限、编码异常
+  - 400 BadRequest：任务 ID 格式错误、选项不支持等业务逻辑错误
+  - 422 UnprocessableEntity：字段缺失/非法、长度超限、编码异常等参数验证错误
   - 409 Conflict：任务 ID 已存在
   - 429 TooManyRequests：队列已满
   - 500 InternalError
@@ -199,7 +201,7 @@
     - event: error — 错误并终止
     - 心跳：每 15s 注释行 “: keep-alive”
 - 可能错误
-  - 400 BadRequest：taskId 缺失/非法
+  - 422 UnprocessableEntity：taskId 缺失/非法（参数验证错误）
   - 404 NotFound：任务不存在或已过期
   - 409 Conflict：任务已完成（不再流式）
   - 500/502/503/504：内部或上游错误
