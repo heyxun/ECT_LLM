@@ -21,6 +21,9 @@
 - **连接池**: HTTP 连接池优化性能
 - **错误处理**: 全面的错误分类和处理
 - **语言检测**: 自动检测输入语言并匹配输出语言
+- **流式处理**: Server-Sent Events (SSE) 支持实时响应
+- **SSE解析**: 专门的事件解析器处理流式数据
+- **取消支持**: 支持请求取消和资源清理
 
 ## 系统架构
 
@@ -67,6 +70,12 @@
 - 格式化指令构建
 - 长度控制逻辑
 
+#### SSEParser
+- Server-Sent Events 解析器
+- 增量内容提取
+- 完成信号检测
+- 错误事件处理
+
 ## 配置管理
 
 ### 环境变量
@@ -93,6 +102,10 @@ class Settings(BaseSettings):
         default="https://api.deepseek.com/v1", alias="DEEPSEEK_API_BASE"
     )
     model_name: str = Field(default="deepseek-chat", alias="MODEL_NAME")
+
+    # Retry Configuration
+    max_retries: int = Field(default=3, alias="MAX_RETRIES")
+    retry_backoff_factor: float = Field(default=1.0, alias="RETRY_BACKOFF_FACTOR")
 
     # Timeout Configuration
     timeout_ms: int = Field(default=30000, alias="TIMEOUT_MS")
@@ -203,10 +216,26 @@ curl -X POST "http://localhost:8000/v1/functions" \
 
 ### 重试策略
 
-- **重试次数**: 3次
+- **重试次数**: 3次（可配置）
 - **退避策略**: 指数退避（1s, 2s, 4s）
-- **重试条件**: 连接错误、超时错误
+- **重试条件**: 连接错误、超时错误、429状态码
 - **不重试**: API 错误、认证错误、参数错误
+- **流式重试**: 流式请求开始后不自动重试
+
+### 流式处理
+
+#### Server-Sent Events 格式
+```
+data: {"choices": [{"delta": {"content": "Hello"}}]}
+data: {"choices": [{"delta": {"content": " world"}}]}
+data: [DONE]
+```
+
+#### 流式响应特性
+- **增量输出**: 实时返回生成的内容片段
+- **完成检测**: `[DONE]` 信号标识响应完成
+- **错误恢复**: 网络错误自动重连
+- **资源管理**: 支持主动取消和清理
 
 ## 性能优化
 
@@ -272,7 +301,11 @@ tests/services/
 ├── test_deepseek_client.py           # 客户端测试
 ├── test_deepseek_client_simple.py    # 简化客户端测试
 ├── test_deepseek_executor.py         # 执行器测试
-└── test_deepseek_integration.py      # 集成测试
+├── test_deepseek_integration.py      # 集成测试
+└── test_deepseek_stream.py           # 流式处理测试
+
+src/app/utils/
+└── sse.py                            # SSE 解析器
 
 docs/
 ├── DeepSeek_Integration_Guide.md     # 详细集成指南
@@ -302,12 +335,16 @@ python examples/deepseek_example.py
 
 - **单元测试**: 客户端和执行器逻辑测试
 - **集成测试**: 端到端工作流测试
+- **流式测试**: SSE 解析和流式响应测试
 - **错误处理测试**: 各种异常场景测试
 - **性能测试**: 并发和延迟测试
 
 ```bash
 # 运行所有 DeepSeek 相关测试
 python -m pytest tests/services/test_deepseek_* -v
+
+# 运行流式处理测试
+python -m pytest tests/services/test_deepseek_stream.py -v
 
 # 运行特定测试
 python -m pytest tests/services/test_deepseek_executor.py::TestPromptConstructor -v
@@ -426,11 +463,13 @@ async def execute_batch(
 - ✅ 监控和日志
 
 ### 未来版本计划
-- 🔄 流式响应支持
+- ✅ 流式响应支持 (已完成)
 - 🔄 更多语言对支持
 - 🔄 批处理功能
 - 🔄 缓存层实现
 - 🔄 高级速率限制
+- 🔄 WebSocket 支持
+- 🔄 实时协作功能
 
 ## 相关文档
 

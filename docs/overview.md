@@ -25,7 +25,8 @@ ECT_LLM/
 │   │   ├── queue.py           # 任务队列管理
 │   │   └── worker.py          # 任务工作者
 │   └── utils/                 # 工具模块
-│       └── ids.py             # ID生成工具
+│       ├── ids.py             # ID生成工具
+│       └── sse.py             # SSE解析器
 ├── configs/                    # 配置文件
 │   └── settings.py            # 应用设置
 ├── tests/                     # 测试代码
@@ -102,7 +103,9 @@ ECT_LLM/
 - **文本摘要**: 智能文本摘要，支持多种输出格式
 - **语言检测**: 自动识别输入语言
 - **异步处理**: 高并发异步任务处理
+- **流式处理**: Server-Sent Events (SSE) 实时响应
 - **错误恢复**: 智能重试和错误处理
+- **SSE解析**: 专门的流式数据解析器
 
 ### 6. 任务队列系统
 - 异步任务队列
@@ -163,6 +166,8 @@ python -m pytest tests/test_deepseek_examples.py -v -s
 - `DEEPSEEK_API_BASE`: DeepSeek API 基础 URL (默认: https://api.deepseek.com/v1)
 - `MODEL_NAME`: 模型名称 (默认: deepseek-chat)
 - `TIMEOUT_MS`: 超时时间毫秒 (默认: 30000)
+- `MAX_RETRIES`: 最大重试次数 (默认: 3)
+- `RETRY_BACKOFF_FACTOR`: 重试退避因子 (默认: 1.0)
 - `LOG_LEVEL`: 日志级别 (默认: INFO)
 
 ## 开发状态
@@ -171,10 +176,10 @@ python -m pytest tests/test_deepseek_examples.py -v -s
 - **第一阶段**: 项目基础与环境准备
 - **第二阶段**: 协议与数据模型落地
 - **第三阶段**: 任务队列与并发执行框架
-- **第四阶段**: DeepSeek API 集成
+- **第四阶段**: DeepSeek API 集成 (含流式处理)
 
 ### 🚧 后续开发阶段
-- **第五阶段**: 流式处理和任务提交端点
+- **第五阶段**: 任务提交端点和实时状态更新
 - **第六阶段**: 性能优化和监控增强
 - **第七阶段**: 部署配置和运维支持
 

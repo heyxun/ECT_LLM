@@ -7,16 +7,14 @@ from typing import Any, AsyncGenerator, Optional
 import httpx
 import structlog
 from tenacity import (
-    AsyncRetrying,
-    RetryError,
-    Retrying,
     retry,
     retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
 )
 
-from ..config import settings
+from configs.settings import settings
+from src.app.utils.sse import SSEEvent, SSEParser
 
 logger = structlog.get_logger(__name__)
 
@@ -246,8 +244,8 @@ class DeepSeekClient:
         temperature: float = 0.7,
         max_tokens: Optional[int] = None,
         **kwargs
-    ) -> AsyncGenerator[dict[str, Any], None]:
-        """Create a streaming chat completion.
+    ) -> AsyncGenerator[SSEEvent, None]:
+        """Create a streaming chat completion with SSE parsing.
 
         Args:
             messages: List of chat messages
@@ -256,7 +254,7 @@ class DeepSeekClient:
             **kwargs: Additional parameters
 
         Yields:
-            Streaming response chunks
+            SSEEvent objects representing streaming responses
 
         Raises:
             DeepSeekError: On API errors
@@ -284,23 +282,24 @@ class DeepSeekClient:
             async with self._client.stream("POST", "/chat/completions", json=payload) as response:
                 response.raise_for_status()
 
-                async for line in response.aiter_lines():
-                    if not line.strip():
-                        continue
+                logger.debug("Starting stream processing")
+                parser = SSEParser()
 
-                    if line.startswith("data: "):
-                        data = line[6:]  # Remove "data: " prefix
-
-                        if data == "[DONE]":
-                            logger.debug("Stream completed")
-                            break
-
-                        try:
-                            chunk = json.loads(data)
-                            yield chunk
-                        except json.JSONDecodeError as e:
-                            logger.warning("Failed to parse stream chunk", chunk=data, error=str(e))
-                            continue
+                async for event in parser.parse_lines(response.aiter_lines()):
+                    if event.type == "data":
+                        yield event
+                    elif event.type == "done":
+                        logger.debug("Stream completed successfully")
+                        return
+                    elif event.type == "error":
+                        logger.error(
+                            "Stream parsing error",
+                            error=event.data,
+                        )
+                        raise DeepSeekAPIError(
+                            f"Stream parsing error: {event.data}",
+                            error_type="parse_error"
+                        )
 
         except httpx.TimeoutException as e:
             error_msg = f"DeepSeek API streaming timeout after {self.timeout}s"

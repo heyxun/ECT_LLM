@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     )
     model_name: str = Field(default="deepseek-chat", alias="MODEL_NAME")
 
+    # Retry Configuration
+    max_retries: int = Field(default=3, alias="MAX_RETRIES")
+    retry_backoff_factor: float = Field(default=1.0, alias="RETRY_BACKOFF_FACTOR")
+
     # Timeout Configuration
     timeout_ms: int = Field(default=30000, alias="TIMEOUT_MS")
 

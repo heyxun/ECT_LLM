@@ -6,11 +6,11 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .config import settings
-from .middleware import LoggingMiddleware, RequestIDMiddleware
-from .routes.functions import router as functions_router
-from .services import ExpirySweeper, TaskManager, TaskWorker
-from .services.deepseek_client import close_deepseek_client
+from configs.settings import settings
+from src.app.middleware import LoggingMiddleware, RequestIDMiddleware
+from src.app.routes.functions import router as functions_router
+from src.app.services import ExpirySweeper, TaskManager, TaskWorker
+from src.app.services.deepseek_client import close_deepseek_client
 
 # Configure structured logging
 structlog.configure(

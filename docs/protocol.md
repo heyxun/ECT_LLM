@@ -216,16 +216,21 @@ curl -X POST "http://localhost:8000/v1/stream" \
 - [x] DeepSeek API 集成 (zh2en, en2zh, summarize)
 - [x] 任务队列和状态管理
 - [x] 异步任务处理框架
+- [x] Server-Sent Events (SSE) 流式处理支持
+- [x] SSE 解析器和流式响应处理
+- [x] 智能重试机制和错误恢复
+- [x] 连接池优化和性能调优
 
 ### 🚧 开发中 (Step 5+)
 - [ ] 任务提交端点 (/v1/tasks/{function}/{id})
-- [ ] 流式订阅端点 (/v1/stream)
+- [x] 流式订阅端点 (/v1/stream) - SSE 支持
 - [ ] 实时状态更新
 - [ ] WebSocket 支持
+- [ ] 客户端断开处理
 
 ## 更新日志
 
-### v1.1.0 (当前)
+### v1.2.0 (当前)
 - 实现基础协议和数据模型
 - 支持功能列表查询
 - 完整的请求验证和错误处理
@@ -233,6 +238,10 @@ curl -X POST "http://localhost:8000/v1/stream" \
 - DeepSeek API 集成 (翻译和摘要功能)
 - 任务队列和异步处理框架
 - 全面的错误处理和重试机制
+- Server-Sent Events (SSE) 流式处理支持
+- SSE 解析器和流式响应处理
+- 智能重试机制和错误恢复
+- 连接池优化和性能调优
 - 200+ 个测试用例覆盖
 
 ### v1.0.0

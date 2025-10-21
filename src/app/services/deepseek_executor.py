@@ -1,11 +1,12 @@
 """DeepSeek executor for handling specific function implementations."""
 
 import json
-from typing import Any, Optional
+from typing import Any, AsyncGenerator, Optional
 
 import structlog
 
 from .deepseek_client import DeepSeekError, DeepSeekTimeoutError, get_deepseek_client
+from src.app.utils.sse import SSEEvent, SSEParser
 
 logger = structlog.get_logger(__name__)
 
@@ -312,6 +313,109 @@ class DeepSeekExecutor:
             raise
         except DeepSeekError as e:
             logger.error("Summarization failed", error=str(e))
+            raise
+
+    async def execute_function_stream(
+        self, function: str, text: str, options: Optional[dict[str, Any]] = None
+    ) -> AsyncGenerator[str, None]:
+        """Execute any supported function with streaming output.
+
+        Args:
+            function: Function name (zh2en, en2zh, summarize)
+            text: Input text
+            options: Function-specific options
+
+        Yields:
+            Partial response content
+
+        Raises:
+            ValueError: On unsupported function
+            DeepSeekError: On API errors
+        """
+        if function == "zh2en":
+            async for chunk in self._execute_zh2en_stream(text, options):
+                yield chunk
+        elif function == "en2zh":
+            async for chunk in self._execute_en2zh_stream(text, options):
+                yield chunk
+        elif function == "summarize":
+            async for chunk in self._execute_summarize_stream(text, options):
+                yield chunk
+        else:
+            raise ValueError(f"Unsupported function: {function}")
+
+    async def _execute_zh2en_stream(self, text: str, options: Optional[dict[str, Any]] = None) -> AsyncGenerator[str, None]:
+        """Execute Chinese to English translation with streaming."""
+        logger.info("Executing zh2en translation (stream)", input_length=len(text))
+
+        messages = self.prompt_constructor.build_zh2en_prompt(text)
+
+        try:
+            async with self.client:
+                async for event in self.client.chat_completion_stream(
+                    messages=messages,
+                    temperature=0.3,
+                    max_tokens=min(len(text) * 2, 2000),
+                ):
+                    if event.type == "data":
+                        delta = SSEParser.extract_delta(event)
+                        if delta:
+                            yield delta
+
+        except DeepSeekError as e:
+            logger.error("zh2en translation stream failed", error=str(e))
+            raise
+
+    async def _execute_en2zh_stream(self, text: str, options: Optional[dict[str, Any]] = None) -> AsyncGenerator[str, None]:
+        """Execute English to Chinese translation with streaming."""
+        logger.info("Executing en2zh translation (stream)", input_length=len(text))
+
+        messages = self.prompt_constructor.build_en2zh_prompt(text)
+
+        try:
+            async with self.client:
+                async for event in self.client.chat_completion_stream(
+                    messages=messages,
+                    temperature=0.3,
+                    max_tokens=min(len(text) * 2, 2000),
+                ):
+                    if event.type == "data":
+                        delta = SSEParser.extract_delta(event)
+                        if delta:
+                            yield delta
+
+        except DeepSeekError as e:
+            logger.error("en2zh translation stream failed", error=str(e))
+            raise
+
+    async def _execute_summarize_stream(self, text: str, options: Optional[dict[str, Any]] = None) -> AsyncGenerator[str, None]:
+        """Execute text summarization with streaming."""
+        format_type = options.get("format", "paragraph") if options else "paragraph"
+        length = options.get("length", "medium") if options else "medium"
+
+        logger.info(
+            "Executing summarization (stream)",
+            input_length=len(text),
+            format=format_type,
+            length=length,
+        )
+
+        messages = self.prompt_constructor.build_summarize_prompt(text, format_type, length)
+
+        try:
+            async with self.client:
+                async for event in self.client.chat_completion_stream(
+                    messages=messages,
+                    temperature=0.5,
+                    max_tokens=min(len(text) // 2 + 100, 1500),
+                ):
+                    if event.type == "data":
+                        delta = SSEParser.extract_delta(event)
+                        if delta:
+                            yield delta
+
+        except DeepSeekError as e:
+            logger.error("Summarization stream failed", error=str(e))
             raise
 
     async def execute_function(self, function: str, text: str, options: Optional[dict[str, Any]] = None) -> str:
