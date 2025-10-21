@@ -40,7 +40,31 @@ curl -N -X POST "http://127.0.0.1:8000/v1/stream" \
   -d "{\"taskId\": \"${TASK_ID}\"}"
 ```
 
-- `event: status` 表示任务状态变更
-- `event: completed` 在任务成功后返回最终结果
+### 事件类型说明
+
+- `event: info` 表示任务状态变更（waiting/running/completed）
+- `event: data` 包含增量文本内容（实时流式时）
 - `event: error` 返回失败信息
 - `event: done` 代表流式结束
+
+### 重连示例
+
+如果连接断开或任务已完成，可以重新订阅获取最终结果：
+
+```bash
+# 等待任务完成后，再次订阅
+curl -N -X POST "http://127.0.0.1:8000/v1/stream" \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream" \
+  -d "{\"taskId\": \"${TASK_ID}\"}"
+```
+
+对于已完成任务，会立即返回缓存的结果：
+
+```
+event: info
+data: {"status":"completed","result":"这是完整的任务结果"}
+
+event: done
+data: {"status":"completed"}
+```

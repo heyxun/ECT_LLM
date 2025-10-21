@@ -207,10 +207,72 @@ TASK_ID="tsk_$(python -c "import ulid2; print(ulid2.generate_ulid_as_base32())")
 - [x] 全面的路由测试覆盖
 - [x] 统一响应格式和状态码处理
 
-### 🚧 后续阶段
-- **第六阶段**: 性能优化和监控增强
-
 详见 [docs/architecture.md](docs/architecture.md) 和开发计划文档
+
+## 流式输出功能
+
+本项目提供完整的 Server-Sent Events (SSE) 流式输出支持，实现实时的任务进度跟踪和结果流式传输。
+
+### 流式事件类型
+
+- **info**: 状态更新事件（waiting, running, completed）
+- **data**: 数据内容事件，包含函数执行的增量输出
+- **done**: 完成信号事件，包含可选的token使用信息或最终状态
+- **error**: 错误事件，包含错误代码和详细信息
+- **心跳**: 每15秒发送一次保持连接活跃
+
+### 重连支持
+
+流式API支持对已完成任务的重连订阅：
+
+- **断线重连**: 如果连接在任务执行过程中断开，可以重新订阅同一taskId继续获取结果
+- **已完成任务**: 对于状态为succeeded或failed的任务，重连时会立即返回缓存的完整结果或错误信息，并发送最终的done事件
+- **容错机制**: 这种设计确保客户端即使在网络不稳定的情况下也能可靠地获取最终结果
+
+### 流式输出使用示例
+
+#### JavaScript/浏览器客户端
+```javascript
+const response = await fetch('/v1/stream', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ taskId: 'tsk_1234567890ABCDEFGHJKMNPQRST' })
+});
+
+const reader = response.body.getReader();
+const decoder = new TextDecoder();
+
+while (true) {
+  const { done, value } = await reader.read();
+  if (done) break;
+
+  const text = decoder.decode(value);
+  // 处理SSE事件...
+}
+```
+
+#### Python客户端
+```python
+import requests
+import sseclient
+
+response = requests.post('/v1/stream', json={'taskId': 'tsk_123...'}, stream=True)
+client = sseclient.SSEClient(response)
+
+for event in client.events():
+    if event.event == 'data':
+        print(f"Content: {json.loads(event.data)['content']}")
+    elif event.event == 'done':
+        print("Stream completed!")
+        break
+```
+
+更多详细示例请参考 [docs/streaming.md](docs/streaming.md)。
+
+### 演示脚本
+
+- `demo_stream.py` - DeepSeek流式处理演示
+- `demo_stream_api.py` - 完整的流式API客户端演示
 
 ## 技术特性
 

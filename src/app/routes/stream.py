@@ -1,8 +1,6 @@
 """Stream router for Server-Sent Events."""
 
-import asyncio
-import json
-from typing import Annotated, AsyncGenerator
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -10,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from ..schemas.requests import StreamSubscribeRequest
 from ..schemas.errors import NotFoundError, ConflictError, BadRequestError
 from ..services import TaskManager
+from ..services.streaming import get_streaming_service
 from ..utils.ids import generate_request_id
 
 router = APIRouter(tags=["stream"])
@@ -20,90 +19,6 @@ async def get_task_manager(request: Request) -> TaskManager:
     if not hasattr(request.app.state, "task_manager"):
         raise HTTPException(status_code=500, detail="Task manager not initialized")
     return request.app.state.task_manager
-
-
-async def generate_task_stream(
-    task_id: str,
-    task_manager: TaskManager,
-    request_id: str
-) -> AsyncGenerator[str, None]:
-    """
-    Generate Server-Sent Events for a task.
-
-    Yields SSE formatted strings with task status updates and results.
-    """
-    try:
-        # Check if task exists
-        task_record = await task_manager.get_task(task_id)
-        if not task_record:
-            yield f"event: error\ndata: {json.dumps({'code': 'NotFound', 'message': 'Task not found or expired'})}\n\n"
-            return
-
-        # If task is already completed, send final result
-        if task_record.status in ["succeeded", "failed"]:
-            if task_record.status == "succeeded":
-                yield f"event: completed\ndata: {json.dumps({'result': task_record.result, 'status': 'succeeded'})}\n\n"
-            else:
-                yield f"event: error\ndata: {json.dumps({'code': task_record.error.error_code, 'message': task_record.error.error_message})}\n\n"
-            return
-
-        # If task is pending, wait for it to start
-        if task_record.status == "pending":
-            yield "event: status\ndata: {\"status\": \"pending\", \"message\": \"Waiting to start\"}\n\n"
-
-            # Wait for task to start running
-            while True:
-                task = await task_manager.get_task(task_id)
-                if not task:  # Task expired while waiting
-                    yield f"event: error\ndata: {json.dumps({'code': 'NotFound', 'message': 'Task expired while waiting'})}\n\n"
-                    return
-                if task.status == "running":
-                    yield "event: status\ndata: {\"status\": \"running\", \"message\": \"Processing\"}\n\n"
-                    break
-                elif task.status in ["succeeded", "failed"]:
-                    # Task completed without running state
-                    if task.status == "succeeded":
-                        yield f"event: completed\ndata: {json.dumps({'result': task.result, 'status': 'succeeded'})}\n\n"
-                    else:
-                        yield f"event: error\ndata: {json.dumps({'code': task.error.error_code, 'message': task.error.error_message})}\n\n"
-                    return
-                await asyncio.sleep(0.5)
-
-        # If task is running, stream results
-        if task_record.status == "running":
-            yield "event: status\ndata: {\"status\": \"running\", \"message\": \"Processing\"}\n\n"
-
-            # Monitor task completion
-            while True:
-                task = await task_manager.get_task(task_id)
-                if not task:  # Task expired
-                    yield f"event: error\ndata: {json.dumps({'code': 'NotFound', 'message': 'Task expired during processing'})}\n\n"
-                    return
-                if task.status == "succeeded":
-                    yield f"event: completed\ndata: {json.dumps({'result': task.result, 'status': 'succeeded'})}\n\n"
-                    break
-                elif task.status == "failed":
-                    yield f"event: error\ndata: {json.dumps({'code': task.error.error_code, 'message': task.error.error_message})}\n\n"
-                    break
-                await asyncio.sleep(0.5)
-
-        # Send final done signal
-        yield "event: done\ndata: \n\n"
-
-    except asyncio.CancelledError:
-        # Client disconnected
-        yield "event: cancelled\ndata: {\"message\": \"Stream cancelled by client\"}\n\n"
-    except Exception as e:
-        import structlog
-        logger = structlog.get_logger(__name__)
-        logger.error(
-            "Stream generation error",
-            request_id=request_id,
-            task_id=task_id,
-            error=str(e),
-            exc_info=True
-        )
-        yield f"event: error\ndata: {json.dumps({'code': 'InternalError', 'message': 'Internal streaming error'})}\n\n"
 
 
 @router.post(
@@ -118,40 +33,63 @@ async def subscribe_stream(
     """
     Subscribe to Server-Sent Events stream for task results.
 
+    This endpoint provides real-time streaming of task execution progress and results.
+    It supports the following event types:
+    - info: Status updates (waiting, running, completed)
+    - data: Partial content chunks during function execution
+    - done: Completion signal with final status
+    - error: Error information if something goes wrong
+
+    For completed tasks (succeeded/failed), the endpoint will return 200 and immediately
+    stream the cached result or error events, followed by a final 'done' event.
+    This allows clients to reconnect and retrieve final results even after completion.
+
+    The connection sends a heartbeat every 15 seconds to keep it alive.
+    If the client disconnects, the task will be marked as cancelled.
+
     Args:
         stream_request: Stream subscription request with task ID
         task_manager: Task manager instance
 
     Returns:
-        EventSourceResponse with SSE events
+        StreamingResponse with SSE events and proper headers
 
     Raises:
         400: Invalid task ID format
         404: Task not found
-        409: Task already completed (no stream available)
+        500: Internal server error
     """
+    import structlog
+    logger = structlog.get_logger(__name__)
+
     try:
         request_id = getattr(request.state, "request_id", generate_request_id())
         task_id = stream_request.taskId
+
+        logger.info("Stream subscription requested", task_id=task_id, request_id=request_id)
 
         # Check if task exists
         task_record = await task_manager.get_task(task_id)
         if not task_record:
             raise NotFoundError(f"Task not found or expired: {task_id}")
 
-        # If task is already completed, return conflict
-        if task_record.status in ["succeeded", "failed"]:
-            raise ConflictError(f"Task already completed: {task_record.status}")
+        # If task is already completed, allow streaming of cached results
+        # The streaming service will handle sending the final result
 
-        # Create SSE response using StreamingResponse
+        # Get streaming service
+        streaming_service = get_streaming_service(task_manager)
+
+        # Create SSE response using the streaming service
         return StreamingResponse(
-            generate_task_stream(task_id, task_manager, request_id),
+            streaming_service.create_task_stream(task_id, request_id),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
                 "Connection": "keep-alive",
                 "X-Accel-Buffering": "no",  # Disable nginx buffering
                 "X-Request-Id": request_id,
+                "Access-Control-Allow-Origin": "*",  # Enable CORS for SSE
+                "Access-Control-Allow-Headers": "Cache-Control",
             }
         )
 
@@ -159,8 +97,6 @@ async def subscribe_stream(
         # Re-raise our custom errors
         raise
     except Exception as e:
-        import structlog
-        logger = structlog.get_logger(__name__)
         logger.error(
             "Failed to create stream",
             request_id=request_id,

@@ -351,8 +351,12 @@ class DeepSeekExecutor:
         messages = self.prompt_constructor.build_zh2en_prompt(text)
 
         try:
-            async with self.client:
-                async for event in self.client.chat_completion_stream(
+            # 创建独立的客户端实例以避免并发冲突
+            from .deepseek_client import get_deepseek_client
+            client = get_deepseek_client()
+
+            async with client:
+                async for event in client.chat_completion_stream(
                     messages=messages,
                     temperature=0.3,
                     max_tokens=min(len(text) * 2, 2000),
@@ -365,6 +369,9 @@ class DeepSeekExecutor:
         except DeepSeekError as e:
             logger.error("zh2en translation stream failed", error=str(e))
             raise
+        except Exception as e:
+            logger.error("Unexpected error in zh2en stream", error=str(e), exc_info=True)
+            raise DeepSeekError(f"Translation stream failed: {str(e)}")
 
     async def _execute_en2zh_stream(self, text: str, options: Optional[dict[str, Any]] = None) -> AsyncGenerator[str, None]:
         """Execute English to Chinese translation with streaming."""
@@ -373,8 +380,12 @@ class DeepSeekExecutor:
         messages = self.prompt_constructor.build_en2zh_prompt(text)
 
         try:
-            async with self.client:
-                async for event in self.client.chat_completion_stream(
+            # 创建独立的客户端实例以避免并发冲突
+            from .deepseek_client import get_deepseek_client
+            client = get_deepseek_client()
+
+            async with client:
+                async for event in client.chat_completion_stream(
                     messages=messages,
                     temperature=0.3,
                     max_tokens=min(len(text) * 2, 2000),
@@ -387,6 +398,9 @@ class DeepSeekExecutor:
         except DeepSeekError as e:
             logger.error("en2zh translation stream failed", error=str(e))
             raise
+        except Exception as e:
+            logger.error("Unexpected error in en2zh stream", error=str(e), exc_info=True)
+            raise DeepSeekError(f"Translation stream failed: {str(e)}")
 
     async def _execute_summarize_stream(self, text: str, options: Optional[dict[str, Any]] = None) -> AsyncGenerator[str, None]:
         """Execute text summarization with streaming."""
@@ -403,8 +417,12 @@ class DeepSeekExecutor:
         messages = self.prompt_constructor.build_summarize_prompt(text, format_type, length)
 
         try:
-            async with self.client:
-                async for event in self.client.chat_completion_stream(
+            # 创建独立的客户端实例以避免并发冲突
+            from .deepseek_client import get_deepseek_client
+            client = get_deepseek_client()
+
+            async with client:
+                async for event in client.chat_completion_stream(
                     messages=messages,
                     temperature=0.5,
                     max_tokens=min(len(text) // 2 + 100, 1500),
@@ -417,6 +435,9 @@ class DeepSeekExecutor:
         except DeepSeekError as e:
             logger.error("Summarization stream failed", error=str(e))
             raise
+        except Exception as e:
+            logger.error("Unexpected error in summarize stream", error=str(e), exc_info=True)
+            raise DeepSeekError(f"Summarization stream failed: {str(e)}")
 
     async def execute_function(self, function: str, text: str, options: Optional[dict[str, Any]] = None) -> str:
         """Execute any supported function.

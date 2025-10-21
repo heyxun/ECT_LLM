@@ -59,7 +59,7 @@
   - BadRequest（400）：业务逻辑错误（如任务 ID 格式错误、选项不支持等）
   - UnprocessableEntity（422）：请求参数验证错误（字段缺失/类型错误/长度超限/非法字符）
   - NotFound（404）：任务不存在或已过期
-  - Conflict（409）：资源状态冲突（如任务 ID 已存在、已完成任务再请求流式）
+  - Conflict（409）：资源状态冲突（如任务 ID 已存在）
   - TooManyRequests（429）：队列已满
   - InternalError（500）：服务内部错误
   - UpstreamError（502/503/504）：DeepSeek 调用异常/超时
@@ -197,16 +197,19 @@
   - 事件类型
     - event: info（可选）— 状态提示，如 {"status":"waiting"} 或 {"status":"running"}
     - event: data — 增量文本片段，{"delta":"..."}；每片后立即 flush
-    - event: done — 结束信号，{"usage":{...}}
+    - event: done — 结束信号，{"usage":{...}} 或 {"status":"completed"} 用于已完成任务
     - event: error — 错误并终止
-    - 心跳：每 15s 注释行 “: keep-alive”
+    - 心跳：每 15s 注释行 ": keep-alive"
 - 可能错误
   - 422 UnprocessableEntity：taskId 缺失/非法（参数验证错误）
   - 404 NotFound：任务不存在或已过期
-  - 409 Conflict：任务已完成（不再流式）
   - 500/502/503/504：内部或上游错误
+- 重连语义
+  - **已完成任务重连**：对于状态为 succeeded 或 failed 的任务，订阅仍返回 200，并立即推送缓存的结果或错误事件，最后发送 `event: done`。这允许客户端在连接断开后重连获取最终结果。
 
 - SSE 帧示例
+
+**实时流式任务示例**
 ```
 event: info
 data: {"status":"running"}
@@ -219,6 +222,24 @@ data: {"delta":"第二段增量文本"}
 
 event: done
 data: {"usage":{"input_tokens":120,"output_tokens":60}}
+```
+
+**已完成任务重连示例（成功任务）**
+```
+event: info
+data: {"status":"completed","result":"这是完整的任务结果"}
+
+event: done
+data: {"status":"completed"}
+```
+
+**已完成任务重连示例（失败任务）**
+```
+event: error
+data: {"code":"ExecutionError","message":"任务执行失败"}
+
+event: done
+data: {"status":"failed"}
 ```
 
 ---
@@ -297,8 +318,9 @@ data: [DONE]
 - 流式订阅（浏览器）
   - fetch POST /v1/stream，读取 Response.body（ReadableStream），逐帧解析
   - 追加 data.delta 到 UI；收到 done 收尾；收到 error 终止显示
-  - 定期心跳“: keep-alive”可忽略
-- 重试与退避
+  - 定期心跳": keep-alive"可忽略
+- 重连与容错
+  - **已完成任务重连**：如果连接断开，可以重新订阅同一 taskId。对于已完成的任务，会立即返回缓存结果并发送 done 事件。
   - 429 建议指数退避（500–1000ms 起，最大 5–10s）
   - 上游 5xx/网络瞬断：服务端内部有限重试（对流式已开始的请求不重试）
 
