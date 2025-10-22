@@ -83,7 +83,11 @@ class TestDeepSeekExecutor:
     @pytest.fixture
     def mock_client(self):
         """Create a mock DeepSeek client."""
-        return Mock()
+        from src.app.services.deepseek_client import DeepSeekClient
+        mock = Mock(spec=DeepSeekClient)
+        # Make the mock pass isinstance check
+        mock.__class__ = DeepSeekClient
+        return mock
 
     @pytest.fixture
     def executor(self, mock_client):
@@ -108,11 +112,13 @@ class TestDeepSeekExecutor:
         assert result == expected_result
         mock_client.chat_completion.assert_called_once()
         call_args = mock_client.chat_completion.call_args
-        assert call_args[1]["temperature"] == 0.3
-        assert call_args[1]["max_tokens"] == 40  # len(input_text) * 2
+
+        # Check parameters
+        assert call_args.kwargs["temperature"] == 0.3
+        assert call_args.kwargs["max_tokens"] == 8  # len(input_text) * 2 (4 chars * 2 = 8)
 
         # Check that prompt was built correctly
-        messages = call_args[0][0]
+        messages = call_args.kwargs["messages"]
         assert len(messages) == 2
         assert messages[1]["content"] == "请将以下中文翻译成英文：\n\n" + input_text
 
@@ -291,16 +297,27 @@ class TestDeepSeekExecutor:
         assert "Unsupported function: unsupported" in str(exc_info.value)
 
 
-class TestGlobalExecutor:
-    """Test cases for global executor functions."""
+class TestDependencyInjection:
+    """Test dependency injection pattern for executor."""
 
     @pytest.mark.asyncio
-    async def test_get_deepseek_executor(self):
-        """Test global executor getter."""
-        from src.app.services.deepseek_executor import get_deepseek_executor
+    async def test_executor_injection(self):
+        """Test that executor can be created with dependency injection."""
+        from src.app.services.deepseek_client import DeepSeekClient
+        from src.app.services.deepseek_executor import DeepSeekExecutor
 
-        executor1 = get_deepseek_executor()
-        executor2 = get_deepseek_executor()
+        # Create client and executor
+        client = DeepSeekClient(api_key="test_key")
+        executor = DeepSeekExecutor(client)
 
-        # Should return the same instance
-        assert executor1 is executor2
+        # Should have the same client reference
+        assert executor.client is client
+
+    @pytest.mark.asyncio
+    async def test_executor_injection_validation(self):
+        """Test that executor validates client type."""
+        from src.app.services.deepseek_executor import DeepSeekExecutor
+
+        # Should raise TypeError for invalid client
+        with pytest.raises(TypeError, match="client must be an instance of DeepSeekClient"):
+            DeepSeekExecutor(client="invalid_client")

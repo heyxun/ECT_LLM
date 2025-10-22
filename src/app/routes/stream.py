@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from ..schemas.requests import StreamSubscribeRequest
 from ..schemas.errors import NotFoundError, ConflictError, BadRequestError
 from ..services import TaskManager
-from ..services.streaming import get_streaming_service
+from ..services.streaming import StreamingService
 from ..utils.ids import generate_request_id
 
 router = APIRouter(tags=["stream"])
@@ -21,6 +21,19 @@ async def get_task_manager(request: Request) -> TaskManager:
     return request.app.state.task_manager
 
 
+async def get_streaming_service(request: Request) -> StreamingService:
+    """Dependency to get streaming service with injected dependencies."""
+    if not hasattr(request.app.state, "task_manager"):
+        raise HTTPException(status_code=500, detail="Task manager not initialized")
+    if not hasattr(request.app.state, "deepseek_client"):
+        raise HTTPException(status_code=500, detail="DeepSeek client not initialized")
+
+    return StreamingService(
+        task_manager=request.app.state.task_manager,
+        deepseek_client=request.app.state.deepseek_client
+    )
+
+
 @router.post(
     "/stream",
     summary="Subscribe to task results stream"
@@ -28,7 +41,7 @@ async def get_task_manager(request: Request) -> TaskManager:
 async def subscribe_stream(
     request: Request,
     stream_request: StreamSubscribeRequest,
-    task_manager: Annotated[TaskManager, Depends(get_task_manager)] = ...,
+    streaming_service: Annotated[StreamingService, Depends(get_streaming_service)] = ...,
 ):
     """
     Subscribe to Server-Sent Events stream for task results.
@@ -49,7 +62,7 @@ async def subscribe_stream(
 
     Args:
         stream_request: Stream subscription request with task ID
-        task_manager: Task manager instance
+        streaming_service: Streaming service instance with injected dependencies
 
     Returns:
         StreamingResponse with SSE events and proper headers
@@ -68,16 +81,13 @@ async def subscribe_stream(
 
         logger.info("Stream subscription requested", task_id=task_id, request_id=request_id)
 
-        # Check if task exists
-        task_record = await task_manager.get_task(task_id)
+        # Check if task exists by accessing task manager through the streaming service
+        task_record = await streaming_service.task_manager.get_task(task_id)
         if not task_record:
             raise NotFoundError(f"Task not found or expired: {task_id}")
 
         # If task is already completed, allow streaming of cached results
         # The streaming service will handle sending the final result
-
-        # Get streaming service
-        streaming_service = get_streaming_service(task_manager)
 
         # Create SSE response using the streaming service
         return StreamingResponse(

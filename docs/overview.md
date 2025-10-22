@@ -4,62 +4,62 @@
 
 ```
 ECT_LLM/
-├── src/app/                   # 应用核心代码
-│   ├── __init__.py            # 包初始化
-│   ├── main.py                # FastAPI 应用入口
-│   ├── config.py               # 配置模块
-│   ├── middleware.py          # 中间件（请求ID、日志）
-│   ├── models/                # 数据模型
-│   │   └── task.py            # 任务数据模型
-│   ├── routes/                # 路由模块
-│   │   └── functions.py       # 功能路由
-│   ├── schemas/               # 请求/响应模式
-│   │   ├── errors.py          # 错误模式
-│   │   ├── functions.py       # 功能元数据
-│   │   ├── requests.py        # 请求模式
-│   │   └── responses.py       # 响应模式
-│   ├── services/              # 服务层
-│   │   ├── cleanup.py         # 任务清理服务
-│   │   ├── deepseek_client.py # DeepSeek HTTP客户端
-│   │   ├── deepseek_executor.py # DeepSeek业务逻辑
-│   │   ├── queue.py           # 任务队列管理
-│   │   └── worker.py          # 任务工作者
-│   └── utils/                 # 工具模块
-│       ├── ids.py             # ID生成工具
-│       └── sse.py             # SSE解析器
+├── src/                       # 源代码根目录
+│   ├── __init__.py           # 包初始化
+│   └── app/                  # 应用核心代码
+│       ├── __init__.py       # 应用包初始化
+│       ├── main.py           # FastAPI 应用入口
+│       ├── config.py         # 配置模块
+│       ├── middleware.py     # 中间件（请求ID、日志）
+│       ├── models/           # 数据模型
+│       │   ├── __init__.py   # 模型包初始化
+│       │   └── task.py       # 任务数据模型
+│       ├── routes/           # 路由模块
+│       │   ├── __init__.py   # 路由包初始化
+│       │   ├── functions.py  # 功能路由
+│       │   ├── tasks.py      # 任务路由
+│       │   └── stream.py     # 流式API路由
+│       ├── schemas/          # 请求/响应模式
+│       │   ├── __init__.py   # 模式包初始化
+│       │   ├── errors.py     # 错误模式
+│       │   ├── functions.py  # 功能元数据
+│       │   ├── requests.py   # 请求模式
+│       │   └── responses.py  # 响应模式
+│       ├── services/         # 服务层
+│       │   ├── __init__.py   # 服务包初始化
+│       │   ├── cleanup.py    # 任务清理服务
+│       │   ├── deepseek_client.py # DeepSeek HTTP客户端
+│       │   ├── deepseek_executor.py # DeepSeek业务逻辑
+│       │   ├── queue.py      # 任务队列管理
+│       │   ├── streaming.py  # 流式处理服务
+│       │   └── worker.py     # 任务工作者
+│       └── utils/            # 工具模块
+│           ├── __init__.py   # 工具包初始化
+│           ├── ids.py        # ID生成工具
+│           ├── sse.py        # SSE解析器
+│           └── sse_writer.py # SSE写入器
 ├── configs/                    # 配置文件
 │   └── settings.py            # 应用设置
 ├── tests/                     # 测试代码
-│   ├── __init__.py
-│   ├── schemas/               # 模式测试
-│   ├── services/              # 服务测试
-│   │   ├── test_deepseek_client.py       # DeepSeek客户端测试
-│   │   ├── test_deepseek_executor.py      # DeepSeek执行器测试
-│   │   ├── test_deepseek_integration.py   # 集成测试
-│   │   ├── test_deepseek_examples.py     # 示例测试
-│   │   ├── test_queue_basic.py          # 队列基础测试
-│   │   ├── test_ttl_cleanup.py           # TTL清理测试
-│   │   └── test_worker_lifecycle.py      # Worker生命周期测试
-│   ├── test_smoke.py          # 冒烟测试
-│   └── utils/                 # 工具测试
 ├── scripts/                   # 脚本文件
 │   └── dev.sh                 # 开发服务器启动脚本
 ├── docs/                      # 文档
 │   ├── 开发大计划.md           # 开发计划文档
-│   ├── API接口文档.md          # 开发计划文档
+│   ├── API接口文档.md          # API接口文档
 │   ├── architecture.md        # 架构文档
 │   ├── deepseek.md            # DeepSeek API 集成文档
-│   ├── DeepSeek_Integration_Guide.md     # 集成指南
-│   ├── DeepSeek_Implementation_Summary.md # 实现摘要
 │   ├── protocol.md            # 协议与数据模型文档
+│   ├── streaming.md           # 流式处理文档
+│   ├── api_examples.md        # API使用示例
 │   └── overview.md            # 项目概览
-├── .github/workflows/          # CI 工作流
-│   └── ci.yml                 # GitHub Actions 配置
 ├── .env.example               # 环境变量模板
-├── .venv/                     # 虚拟环境
+├── conftest.py                # 项目级pytest配置
+├── demo_stream.py             # 流式处理演示脚本
+├── demo_stream_api.py         # 流式API演示脚本
 ├── requirements.txt           # 依赖清单
 ├── pyproject.toml             # 项目配置（ruff、black、pytest）
-├── Makefile                    # 开发命令
+├── uv.lock                    # UV依赖锁定文件
+├── Makefile                   # 开发命令
 └── README.md                  # 项目说明
 ```
 
@@ -75,7 +75,6 @@ ECT_LLM/
 - **测试**: Pytest + pytest-asyncio
 - **请求追踪**: ULID-based Request ID
 - **重试机制**: Tenacity (指数退避)
-- **CI/CD**: GitHub Actions
 
 ## 核心功能
 
@@ -104,8 +103,9 @@ ECT_LLM/
 - **语言检测**: 自动识别输入语言
 - **异步处理**: 高并发异步任务处理
 - **流式处理**: Server-Sent Events (SSE) 实时响应
+- **流式API**: 专用流式处理端点和API
 - **错误恢复**: 智能重试和错误处理
-- **SSE解析**: 专门的流式数据解析器
+- **SSE解析**: 专门的流式数据解析器和写入器
 
 ### 6. 任务队列系统
 - 异步任务队列
@@ -113,6 +113,13 @@ ECT_LLM/
 - 任务状态管理
 - TTL 自动清理
 - 超时控制
+
+### 7. 流式处理系统
+- 实时流式响应
+- SSE事件流处理
+- 流式数据写入器
+- 流式集成测试
+- 演示脚本和示例
 
 ## 开发工作流
 
@@ -139,18 +146,25 @@ make fmt
 make test
 ```
 
-### CI/CD
-- 推送到 `main` 或 `dev` 分支自动触发 CI
-- 支持多个 Python 版本测试 (3.11, 3.12, 3.13)
-- 自动运行 linting、格式化检查和测试
-
-### DeepSeek 测试
+### DeepSeek 和流式处理测试
 ```bash
 # 运行 DeepSeek 相关测试
 python -m pytest tests/services/test_deepseek_* -v
 
+# 运行流式处理测试
+python -m pytest tests/services/test_deepseek_stream* -v
+python -m pytest tests/routes/test_stream* -v
+python -m pytest tests/streaming/ -v
+
 # 运行示例测试
 python -m pytest tests/test_deepseek_examples.py -v -s
+
+# 运行集成测试
+python -m pytest tests/test_api_integration.py -v
+
+# 运行演示脚本
+python demo_stream.py
+python demo_stream_api.py
 ```
 
 ## 环境配置
@@ -178,10 +192,7 @@ python -m pytest tests/test_deepseek_examples.py -v -s
 - **第三阶段**: 任务队列与并发执行框架
 - **第四阶段**: DeepSeek API 集成 (含流式处理)
 - **第五阶段**: API 路由实现 (含任务提交和流式订阅)
-
-### 🚧 后续开发阶段
-- **第六阶段**: 性能优化和监控增强
-- **第七阶段**: 部署配置和运维支持
+- **第六阶段**: 流式处理系统完善 (SSE写入器、专用流式API)
 
 ## 设计原则
 

@@ -88,6 +88,8 @@ def test_app_with_task_manager():
 
     # Initialize task manager
     task_manager = TaskManager()
+    # Note: We don't call start() here since this is a simple fixture for sync tests
+    # For async tests that need full lifecycle, create separate fixtures
     test_app.state.task_manager = task_manager
 
     return test_app

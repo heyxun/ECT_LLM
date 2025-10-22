@@ -4,7 +4,7 @@ FastAPI + Uvicorn 统一工程脚手架项目
 
 ## 项目简介
 
-本项目是基于 FastAPI 和 Uvicorn 的 LLM 应用服务，提供统一的 API 接口用于处理大语言模型相关的任务。项目集成了 DeepSeek API，支持中文↔英文翻译和智能文本摘要功能。项目采用现代化的 Python 开发最佳实践，包含完整的代码质量保证、CI/CD 流程和可观测性支持。
+本项目是基于 FastAPI 和 Uvicorn 的 LLM 应用服务，提供统一的 API 接口用于处理大语言模型相关的任务。项目集成了 DeepSeek API，支持中文↔英文翻译和智能文本摘要功能。项目采用现代化的 Python 开发最佳实践，包含完整的代码质量保证。
 
 ## 快速开始
 
@@ -63,8 +63,7 @@ ECT_LLM/
 ├── tests/             # 测试代码
 ├── configs/           # 配置文件
 ├── scripts/           # 脚本文件
-├── docs/              # 文档
-└── .github/workflows/ # CI 工作流
+└── docs/              # 文档
 ```
 
 ## API 端点
@@ -165,7 +164,6 @@ TASK_ID="tsk_$(python -c "import ulid2; print(ulid2.generate_ulid_as_base32())")
 - [x] 配置管理和环境变量
 - [x] 结构化日志和请求追踪
 - [x] 代码质量工具配置
-- [x] CI/CD 基础流程
 
 ### ✅ 第二阶段：协议与数据模型落地 (已完成)
 - [x] 请求/响应 Schema 定义与验证

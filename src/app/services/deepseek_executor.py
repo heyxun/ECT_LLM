@@ -5,7 +5,7 @@ from typing import Any, AsyncGenerator, Optional
 
 import structlog
 
-from .deepseek_client import DeepSeekError, DeepSeekTimeoutError, get_deepseek_client
+from .deepseek_client import DeepSeekClient, DeepSeekError, DeepSeekTimeoutError
 from src.app.utils.sse import SSEEvent, SSEParser
 
 logger = structlog.get_logger(__name__)
@@ -151,13 +151,16 @@ class PromptConstructor:
 class DeepSeekExecutor:
     """Executor for DeepSeek-based function implementations."""
 
-    def __init__(self, client=None):
-        """Initialize executor.
+    def __init__(self, client: DeepSeekClient):
+        """Initialize executor with explicit dependency injection.
 
         Args:
-            client: DeepSeek client (defaults to global client)
+            client: DeepSeek client instance (required)
         """
-        self.client = client or get_deepseek_client()
+        if not isinstance(client, DeepSeekClient):
+            raise TypeError("client must be an instance of DeepSeekClient")
+
+        self.client = client
         self.prompt_constructor = PromptConstructor()
 
     async def execute_zh2en(self, text: str, options: Optional[dict[str, Any]] = None) -> str:
@@ -351,12 +354,9 @@ class DeepSeekExecutor:
         messages = self.prompt_constructor.build_zh2en_prompt(text)
 
         try:
-            # 创建独立的客户端实例以避免并发冲突
-            from .deepseek_client import get_deepseek_client
-            client = get_deepseek_client()
-
-            async with client:
-                async for event in client.chat_completion_stream(
+            # Use the injected client instance to avoid concurrency issues
+            async with self.client:
+                async for event in self.client.chat_completion_stream(
                     messages=messages,
                     temperature=0.3,
                     max_tokens=min(len(text) * 2, 2000),
@@ -380,12 +380,9 @@ class DeepSeekExecutor:
         messages = self.prompt_constructor.build_en2zh_prompt(text)
 
         try:
-            # 创建独立的客户端实例以避免并发冲突
-            from .deepseek_client import get_deepseek_client
-            client = get_deepseek_client()
-
-            async with client:
-                async for event in client.chat_completion_stream(
+            # Use the injected client instance to avoid concurrency issues
+            async with self.client:
+                async for event in self.client.chat_completion_stream(
                     messages=messages,
                     temperature=0.3,
                     max_tokens=min(len(text) * 2, 2000),
@@ -417,12 +414,9 @@ class DeepSeekExecutor:
         messages = self.prompt_constructor.build_summarize_prompt(text, format_type, length)
 
         try:
-            # 创建独立的客户端实例以避免并发冲突
-            from .deepseek_client import get_deepseek_client
-            client = get_deepseek_client()
-
-            async with client:
-                async for event in client.chat_completion_stream(
+            # Use the injected client instance to avoid concurrency issues
+            async with self.client:
+                async for event in self.client.chat_completion_stream(
                     messages=messages,
                     temperature=0.5,
                     max_tokens=min(len(text) // 2 + 100, 1500),
@@ -464,13 +458,5 @@ class DeepSeekExecutor:
             raise ValueError(f"Unsupported function: {function}")
 
 
-# Global executor instance
-_executor: Optional[DeepSeekExecutor] = None
-
-
-def get_deepseek_executor() -> DeepSeekExecutor:
-    """Get global DeepSeek executor instance."""
-    global _executor
-    if _executor is None:
-        _executor = DeepSeekExecutor()
-    return _executor
+# Note: This module now provides the DeepSeekExecutor class for dependency injection.
+# Global singleton pattern has been removed in favor of explicit dependency management.

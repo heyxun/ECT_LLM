@@ -10,6 +10,7 @@ import structlog
 from ..config import settings
 from ..models.task import TaskRecord, TaskStatus
 from ..schemas.errors import ConflictError, NotFoundError, TooManyRequestsError
+from ..utils.ids import generate_task_id
 
 logger = structlog.get_logger(__name__)
 
@@ -74,18 +75,18 @@ class TaskManager:
 
     async def submit_task(
         self,
-        task_id: str,
         function: str,
         input_text: str,
         options: dict[str, Any] | None = None,
+        task_id: str | None = None,
     ) -> TaskRecord:
         """Submit a new task to the queue.
 
         Args:
-            task_id: Unique task identifier
             function: Function to execute
             input_text: Input text to process
             options: Function options
+            task_id: Unique task identifier (auto-generated if not provided)
 
         Returns:
             Created task record
@@ -95,10 +96,17 @@ class TaskManager:
             TooManyRequestsError: If queue is full
         """
         async with self._lock:
-            # Check for duplicate task ID
-            if task_id in self._tasks:
-                logger.warning("Duplicate task ID submission", task_id=task_id)
-                raise ConflictError(f"Task ID {task_id} already exists")
+            # Auto-generate task ID if not provided
+            if task_id is None:
+                task_id = generate_task_id()
+                # Ensure uniqueness by retrying if collision occurs (unlikely with ULID)
+                while task_id in self._tasks:
+                    task_id = generate_task_id()
+            else:
+                # Check for duplicate task ID if provided
+                if task_id in self._tasks:
+                    logger.warning("Duplicate task ID submission", task_id=task_id)
+                    raise ConflictError(f"Task ID {task_id} already exists")
 
             # Check queue capacity
             if self._queue.full():
@@ -289,6 +297,25 @@ class TaskManager:
     def is_queue_full(self) -> bool:
         """Check if queue is full."""
         return self._queue.full()
+
+    async def start(self) -> None:
+        """Start the task manager.
+
+        This is a no-op for the current implementation but provides
+        a lifecycle hook for future initialization logic.
+        """
+        logger.info("TaskManager starting")
+        # Currently a no-op, but provides lifecycle hook
+        logger.info("TaskManager started")
+
+    async def stop(self) -> None:
+        """Stop the task manager and clean up resources.
+
+        This method gracefully shuts down the task manager.
+        """
+        logger.info("TaskManager stopping")
+        await self.shutdown()
+        logger.info("TaskManager stopped")
 
     async def shutdown(self) -> None:
         """Shutdown task manager and clean up resources."""

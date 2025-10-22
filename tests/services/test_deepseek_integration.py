@@ -41,7 +41,7 @@ class TestDeepSeekIntegration:
         manager = TaskManager()
         await manager.start()
         yield manager
-        await manager.shutdown()
+        await manager.stop()
 
     @pytest.mark.asyncio
     async def test_end_to_end_translation_workflow(self, task_manager, mock_server_response):
@@ -58,11 +58,12 @@ class TestDeepSeekIntegration:
 
             try:
                 # Submit a translation task
-                task_id = await task_manager.submit_task(
+                task_record = await task_manager.submit_task(
                     function="zh2en",
                     input_text="你好世界",
                     options=None
                 )
+                task_id = task_record.task_id
 
                 # Wait for task completion
                 max_attempts = 50
@@ -104,11 +105,12 @@ class TestDeepSeekIntegration:
 
             try:
                 # Submit a summarization task
-                task_id = await task_manager.submit_task(
+                task_record = await task_manager.submit_task(
                     function="summarize",
                     input_text="This is a long text that needs to be summarized.",
                     options={"format": "bullets", "length": "medium"}
                 )
+                task_id = task_record.task_id
 
                 # Wait for task completion
                 max_attempts = 50
@@ -149,11 +151,12 @@ class TestDeepSeekIntegration:
 
             try:
                 # Submit a task that will fail
-                task_id = await task_manager.submit_task(
+                task_record = await task_manager.submit_task(
                     function="zh2en",
                     input_text="Hello world",
                     options=None
                 )
+                task_id = task_record.task_id
 
                 # Wait for task completion (should be failure)
                 max_attempts = 50
@@ -192,12 +195,12 @@ class TestDeepSeekIntegration:
                     # Submit multiple tasks concurrently
                     task_ids = []
                     for i in range(5):
-                        task_id = await task_manager.submit_task(
+                        task_record = await task_manager.submit_task(
                             function="zh2en",
                             input_text=f"测试文本 {i}",
                             options=None
                         )
-                        task_ids.append(task_id)
+                        task_ids.append(task_record.task_id)
 
                     # Wait for all tasks to complete
                     max_attempts = 100
@@ -245,11 +248,12 @@ class TestDeepSeekIntegration:
 
             try:
                 # Submit a summarization task with JSON format
-                task_id = await task_manager.submit_task(
+                task_record = await task_manager.submit_task(
                     function="summarize",
                     input_text="Text to summarize",
                     options={"format": "json_struct", "length": "short"}
                 )
+                task_id = task_record.task_id
 
                 # Wait for task completion (should be failure)
                 max_attempts = 50
@@ -296,7 +300,8 @@ class TestDeepSeekIntegration:
             ]
 
             for function, input_text, options in test_cases:
-                task_id = await task_manager.submit_task(function, input_text, options)
+                task_record = await task_manager.submit_task(function, input_text, options)
+                task_id = task_record.task_id
 
                 # Wait for completion
                 max_attempts = 50

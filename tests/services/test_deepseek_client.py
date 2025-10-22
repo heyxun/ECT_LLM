@@ -70,8 +70,10 @@ class TestDeepSeekClient:
         assert client._client is None
         await client._ensure_client()
         assert client._client is not None
-        assert str(client._client.base_url) == client.base_url
-        assert client._client.timeout == client.timeout
+        # httpx adds trailing slash to base_url, so we handle this comparison
+        expected_base_url = client.base_url if client.base_url.endswith('/') else f"{client.base_url}/"
+        assert str(client._client.base_url) == expected_base_url
+        assert client._client.timeout.connect == client.timeout
         assert client._client.headers["Authorization"] == "Bearer test_key"
 
     @pytest.mark.asyncio
@@ -106,7 +108,7 @@ class TestDeepSeekClient:
     async def test_chat_completion_success(self, client, mock_response):
         """Test successful chat completion."""
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_http_client.post = AsyncMock(return_value=mock_response)
 
@@ -123,7 +125,7 @@ class TestDeepSeekClient:
     async def test_chat_completion_timeout_error(self, client):
         """Test chat completion timeout handling."""
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_http_client.post = AsyncMock(side_effect=httpx.TimeoutException("Request timeout"))
 
@@ -136,7 +138,7 @@ class TestDeepSeekClient:
     async def test_chat_completion_network_error(self, client):
         """Test chat completion network error handling."""
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_http_client.post = AsyncMock(side_effect=httpx.NetworkError("Network error"))
 
@@ -149,7 +151,7 @@ class TestDeepSeekClient:
     async def test_chat_completion_http_error_with_details(self, client):
         """Test chat completion HTTP error with API error details."""
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_response = Mock()
             mock_response.status_code = 400
@@ -176,7 +178,7 @@ class TestDeepSeekClient:
     async def test_chat_completion_http_error_without_details(self, client):
         """Test chat completion HTTP error without API error details."""
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_response = Mock()
             mock_response.status_code = 500
@@ -197,7 +199,7 @@ class TestDeepSeekClient:
     async def test_chat_completion_unexpected_error(self, client):
         """Test chat completion unexpected error handling."""
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_http_client.post.side_effect = ValueError("Unexpected error")
 
@@ -210,7 +212,7 @@ class TestDeepSeekClient:
     async def test_chat_completion_retry_logic(self, client):
         """Test that retry logic works for connection errors."""
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             # First call fails with network error, second succeeds
             mock_response = Mock()
@@ -232,7 +234,7 @@ class TestDeepSeekClient:
     async def test_chat_completion_retry_exhaustion(self, client):
         """Test that retry logic eventually gives up."""
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_http_client.post.side_effect = httpx.NetworkError("Persistent connection error")
 
@@ -254,7 +256,7 @@ class TestDeepSeekClient:
         ]
 
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_stream = AsyncMock()
             mock_stream.raise_for_status = AsyncMock()
@@ -282,7 +284,7 @@ class TestDeepSeekClient:
         ]
 
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_stream = AsyncMock()
             mock_stream.raise_for_status = AsyncMock()
@@ -304,7 +306,7 @@ class TestDeepSeekClient:
     async def test_streaming_chat_completion_timeout(self, client):
         """Test streaming chat completion timeout."""
         with patch.object(client, "_ensure_client", new_callable=AsyncMock), \
-             patch.object(client, "_client") as mock_http_client:
+            patch.object(client, "_client") as mock_http_client:
 
             mock_http_client.stream.side_effect = httpx.TimeoutException("Stream timeout")
 
@@ -318,37 +320,45 @@ class TestDeepSeekClient:
     async def test_close_client(self, client):
         """Test client cleanup."""
         await client._ensure_client()
-        mock_client = client._client
+        # Client should be created
+        assert client._client is not None
+
         await client.close()
-        mock_client.aclose.assert_called_once()
+        # Client should be None after close
         assert client._client is None
 
 
-class TestGlobalClient:
-    """Test cases for global client functions."""
+class TestDependencyInjection:
+    """Test dependency injection pattern."""
 
     @pytest.mark.asyncio
-    async def test_get_deepseek_client(self):
-        """Test global client getter."""
-        from src.app.services.deepseek_client import get_deepseek_client
+    async def test_client_injection(self):
+        """Test that client can be injected as dependency."""
+        from src.app.services.deepseek_client import DeepSeekClient
+        from src.app.services.deepseek_executor import DeepSeekExecutor
 
-        client1 = get_deepseek_client()
-        client2 = get_deepseek_client()
+        # Create client instance
+        client = DeepSeekClient(api_key="test_key")
 
-        # Should return the same instance
-        assert client1 is client2
+        # Inject into executor
+        executor = DeepSeekExecutor(client)
+
+        # Should have the same client reference
+        assert executor.client is client
 
     @pytest.mark.asyncio
-    async def test_close_deepseek_client(self):
-        """Test global client cleanup."""
-        from src.app.services.deepseek_client import close_deepseek_client, get_deepseek_client
+    async def test_client_lifecycle(self):
+        """Test client lifecycle management."""
+        from src.app.services.deepseek_client import DeepSeekClient
 
-        client = get_deepseek_client()
-        await client._ensure_client()
-        assert client._client is not None
+        client = DeepSeekClient(api_key="test_key")
 
-        await close_deepseek_client()
+        # Client should not have HTTP client initially
+        assert client._client is None
 
-        # Global client should be reset to None
-        new_client = get_deepseek_client()
-        assert new_client is not client
+        # Use async context manager
+        async with client:
+            assert client._client is not None
+
+        # Client should be closed after context
+        assert client._client is None

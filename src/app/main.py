@@ -13,7 +13,7 @@ from src.app.middleware import LoggingMiddleware, RequestIDMiddleware
 from src.app.routes import api_router
 from src.app.schemas.errors import AppError
 from src.app.services import ExpirySweeper, TaskManager, TaskWorker
-from src.app.services.deepseek_client import close_deepseek_client
+from src.app.services.deepseek_client import DeepSeekClient
 
 # Configure structured logging
 structlog.configure(
@@ -41,6 +41,7 @@ logger = structlog.get_logger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan manager."""
     # Global service instances
+    deepseek_client: DeepSeekClient | None = None
     task_manager: TaskManager | None = None
     task_worker: TaskWorker | None = None
     expiry_sweeper: ExpirySweeper | None = None
@@ -49,13 +50,19 @@ async def lifespan(app: FastAPI):
         # Startup
         logger.info("Application starting up", host=settings.host, port=settings.port)
 
+        # Initialize DeepSeek client
+        deepseek_client = DeepSeekClient()
+        app.state.deepseek_client = deepseek_client
+        logger.info("DeepSeek client initialized", base_url=deepseek_client.base_url)
+
         # Initialize task manager
         task_manager = TaskManager()
+        await task_manager.start()
         app.state.task_manager = task_manager
-        logger.info("TaskManager initialized", max_queue_size=task_manager.max_queue_size)
+        logger.info("TaskManager initialized and started", max_queue_size=task_manager.max_queue_size)
 
-        # Initialize task worker
-        task_worker = TaskWorker(task_manager)
+        # Initialize task worker with DeepSeek client
+        task_worker = TaskWorker(task_manager, deepseek_client=deepseek_client)
         await task_worker.start()
         app.state.task_worker = task_worker
         logger.info("TaskWorker started", workers=task_worker.max_workers)
@@ -82,12 +89,12 @@ async def lifespan(app: FastAPI):
             logger.info("TaskWorker stopped")
 
         if task_manager:
-            await task_manager.shutdown()
-            logger.info("TaskManager shutdown")
+            await task_manager.stop()
+            logger.info("TaskManager stopped")
 
-        # Close DeepSeek client
-        await close_deepseek_client()
-        logger.info("DeepSeek client closed")
+        if deepseek_client:
+            await deepseek_client.close()
+            logger.info("DeepSeek client closed")
 
         logger.info("Application shutdown complete")
 

@@ -140,7 +140,6 @@ class DeepSeekClient:
         before_sleep=lambda retry_state: logger.warning(
             "Retrying DeepSeek API request",
             attempt=retry_state.attempt_number,
-            max_attempts=retry_state.outcome.failure_state.remaining_attempts_to_retry + 1,
         ),
     )
     async def chat_completion(
@@ -345,21 +344,5 @@ class DeepSeekClient:
             raise DeepSeekError(error_msg) from e
 
 
-# Global client instance
-_client: Optional[DeepSeekClient] = None
-
-
-def get_deepseek_client() -> DeepSeekClient:
-    """Get global DeepSeek client instance."""
-    global _client
-    if _client is None:
-        _client = DeepSeekClient()
-    return _client
-
-
-async def close_deepseek_client() -> None:
-    """Close global DeepSeek client."""
-    global _client
-    if _client:
-        await _client.close()
-        _client = None
+# Note: This module now provides the DeepSeekClient class for dependency injection.
+# Global singleton pattern has been removed in favor of explicit dependency management.

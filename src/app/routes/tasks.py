@@ -79,11 +79,11 @@ async def submit_task(
             raise BadRequestError(f"Options not supported for function: {function_id}")
 
         # Submit task to manager
-        await task_manager.submit_task(
-            task_id=task_id,
+        task_record = await task_manager.submit_task(
             function=function_id,
             input_text=task_request.input,
-            options=task_request.options or {}
+            options=task_request.options or {},
+            task_id=task_id  # Use provided task_id from path
         )
 
         # Return accepted response

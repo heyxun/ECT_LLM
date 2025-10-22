@@ -8,7 +8,8 @@ import structlog
 
 from ..config import settings
 from ..models.task import TaskRecord, TaskStatus
-from .deepseek_executor import DeepSeekError, DeepSeekTimeoutError, get_deepseek_executor
+from .deepseek_client import DeepSeekClient
+from .deepseek_executor import DeepSeekError, DeepSeekTimeoutError, DeepSeekExecutor
 from .queue import TaskManager
 
 logger = structlog.get_logger(__name__)
@@ -20,15 +21,18 @@ class TaskWorker:
     def __init__(
         self,
         task_manager: TaskManager,
+        deepseek_client: DeepSeekClient | None = None,
         executor: Callable[[str, str, dict[str, Any] | None], str] | None = None,
     ):
         """Initialize task worker.
 
         Args:
             task_manager: Task manager instance
+            deepseek_client: DeepSeek client instance (optional, for dependency injection)
             executor: Task execution function (for testing/mock)
         """
         self.task_manager = task_manager
+        self.deepseek_client = deepseek_client
         self.executor = executor or self._deepseek_executor
         self.worker_tasks: list[asyncio.Task] = []
         self.running_count = 0
@@ -36,7 +40,13 @@ class TaskWorker:
         self.running_timeout = settings.timeout_seconds
         self._shutdown_event = asyncio.Event()
         self._stats_lock = asyncio.Lock()
-        logger.info("TaskWorker initialized", max_workers=self.max_workers, timeout=self.running_timeout)
+
+        if deepseek_client:
+            logger.info("TaskWorker initialized with dependency injection",
+                       max_workers=self.max_workers, timeout=self.running_timeout)
+        else:
+            logger.info("TaskWorker initialized (will create executor lazily)",
+                       max_workers=self.max_workers, timeout=self.running_timeout)
 
     async def start(self) -> None:
         """Start worker pool."""
@@ -252,6 +262,14 @@ class TaskWorker:
             )
             raise
 
+    def _get_executor(self) -> DeepSeekExecutor:
+        """Get DeepSeek executor instance, creating one if needed."""
+        if not hasattr(self, '_executor_instance'):
+            if self.deepseek_client is None:
+                raise RuntimeError("DeepSeek client not available for TaskWorker")
+            self._executor_instance = DeepSeekExecutor(self.deepseek_client)
+        return self._executor_instance
+
     async def _deepseek_executor(self, function: str, input_text: str, options: dict[str, Any] | None) -> str:
         """DeepSeek task executor.
 
@@ -263,7 +281,7 @@ class TaskWorker:
         Returns:
             Execution result
         """
-        executor = get_deepseek_executor()
+        executor = self._get_executor()
         return await executor.execute_function(function, input_text, options)
 
     @staticmethod

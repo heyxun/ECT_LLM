@@ -8,7 +8,8 @@ import structlog
 
 from ..utils.ids import generate_request_id
 from .queue import TaskManager
-from .deepseek_executor import get_deepseek_executor
+from .deepseek_client import DeepSeekClient
+from .deepseek_executor import DeepSeekExecutor
 
 logger = structlog.get_logger(__name__)
 
@@ -16,15 +17,17 @@ logger = structlog.get_logger(__name__)
 class StreamingService:
     """Service for managing streaming connections and task execution flow."""
 
-    def __init__(self, task_manager: TaskManager):
+    def __init__(self, task_manager: TaskManager, deepseek_client: DeepSeekClient | None = None):
         """
         Initialize streaming service.
 
         Args:
             task_manager: Task manager instance
+            deepseek_client: DeepSeek client instance (optional, for dependency injection)
         """
         self.task_manager = task_manager
-        self.executor = get_deepseek_executor()
+        self.deepseek_client = deepseek_client
+        self._executor: DeepSeekExecutor | None = None
 
     def _send_sse_event(self, event_type: str, data: dict) -> str:
         """Format an SSE event string."""
@@ -152,7 +155,8 @@ class StreamingService:
 
             # Stream the function execution
             try:
-                async for chunk in self.executor.execute_function_stream(function_name, input_text, options):
+                executor = self._get_executor()
+                async for chunk in executor.execute_function_stream(function_name, input_text, options):
                     yield self._send_sse_data(chunk)
 
                 # Send completion event
@@ -206,6 +210,14 @@ class StreamingService:
             })
             yield self._send_sse_event("done", {"status": "failed"})
 
+    def _get_executor(self) -> DeepSeekExecutor:
+        """Get DeepSeek executor instance, creating one if needed."""
+        if self._executor is None:
+            if self.deepseek_client is None:
+                raise RuntimeError("DeepSeek client not available for StreamingService")
+            self._executor = DeepSeekExecutor(self.deepseek_client)
+        return self._executor
+
     async def _handle_cancellation(self, task_id: str) -> None:
         """Handle client disconnection by cancelling the task."""
         try:
@@ -220,21 +232,5 @@ class StreamingService:
             logger.error("Failed to handle cancellation", task_id=task_id, error=str(e))
 
 
-# Global service instance
-_streaming_service: Optional[StreamingService] = None
-
-
-def get_streaming_service(task_manager: TaskManager) -> StreamingService:
-    """
-    Get or create streaming service instance.
-
-    Args:
-        task_manager: Task manager instance
-
-    Returns:
-        StreamingService instance
-    """
-    global _streaming_service
-    if _streaming_service is None:
-        _streaming_service = StreamingService(task_manager)
-    return _streaming_service
+# Note: This module now provides the StreamingService class for dependency injection.
+# Global singleton pattern has been removed in favor of explicit dependency management.
