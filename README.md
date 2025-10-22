@@ -10,7 +10,7 @@ FastAPI + Uvicorn 统一工程脚手架项目
 
 ### 环境要求
 - Python ≥ 3.11
-- git, make, curl
+- git, make, curl, python uv
 
 ### 安装和运行
 
@@ -59,11 +59,63 @@ make lint
 
 ```
 ECT_LLM/
-├── src/app/           # 应用核心代码
-├── tests/             # 测试代码
-├── configs/           # 配置文件
-├── scripts/           # 脚本文件
-└── docs/              # 文档
+├── src/                       # 源代码根目录
+│   ├── __init__.py           # 包初始化
+│   └── app/                  # 应用核心代码
+│       ├── __init__.py       # 应用包初始化
+│       ├── main.py           # FastAPI 应用入口
+│       ├── config.py         # 配置模块
+│       ├── middleware.py     # 中间件（请求ID、日志）
+│       ├── models/           # 数据模型
+│       │   ├── __init__.py   # 模型包初始化
+│       │   └── task.py       # 任务数据模型
+│       ├── routes/           # 路由模块
+│       │   ├── __init__.py   # 路由包初始化
+│       │   ├── functions.py  # 功能路由
+│       │   ├── tasks.py      # 任务路由
+│       │   └── stream.py     # 流式API路由
+│       ├── schemas/          # 请求/响应模式
+│       │   ├── __init__.py   # 模式包初始化
+│       │   ├── errors.py     # 错误模式
+│       │   ├── functions.py  # 功能元数据
+│       │   ├── requests.py   # 请求模式
+│       │   └── responses.py  # 响应模式
+│       ├── services/         # 服务层
+│       │   ├── __init__.py   # 服务包初始化
+│       │   ├── cleanup.py    # 任务清理服务
+│       │   ├── deepseek_client.py # DeepSeek HTTP客户端
+│       │   ├── deepseek_executor.py # DeepSeek业务逻辑
+│       │   ├── queue.py      # 任务队列管理
+│       │   ├── streaming.py  # 流式处理服务
+│       │   └── worker.py     # 任务工作者
+│       └── utils/            # 工具模块
+│           ├── __init__.py   # 工具包初始化
+│           ├── ids.py        # ID生成工具
+│           ├── sse.py        # SSE解析器
+│           └── sse_writer.py # SSE写入器
+├── configs/                    # 配置文件
+│   └── settings.py            # 应用设置
+├── tests/                     # 测试代码
+├── scripts/                   # 脚本文件
+│   └── dev.sh                 # 开发服务器启动脚本
+├── docs/                      # 文档
+│   ├── 开发大计划.md           # 开发计划文档
+│   ├── API接口文档.md          # API接口文档
+│   ├── architecture.md        # 架构文档
+│   ├── deepseek.md            # DeepSeek API 集成文档
+│   ├── protocol.md            # 协议与数据模型文档
+│   ├── streaming.md           # 流式处理文档
+│   ├── api_examples.md        # API使用示例
+│   └── overview.md            # 项目概览
+├── .env.example               # 环境变量模板
+├── conftest.py                # 项目级pytest配置
+├── demo_stream.py             # 流式处理演示脚本
+├── demo_stream_api.py         # 流式API演示脚本
+├── requirements.txt           # 依赖清单
+├── pyproject.toml             # 项目配置（ruff、black、pytest）
+├── uv.lock                    # UV依赖锁定文件
+├── Makefile                   # 开发命令
+└── README.md                  # 项目说明
 ```
 
 ## API 端点
@@ -226,46 +278,6 @@ TASK_ID="tsk_$(python -c "import ulid2; print(ulid2.generate_ulid_as_base32())")
 - **断线重连**: 如果连接在任务执行过程中断开，可以重新订阅同一taskId继续获取结果
 - **已完成任务**: 对于状态为succeeded或failed的任务，重连时会立即返回缓存的完整结果或错误信息，并发送最终的done事件
 - **容错机制**: 这种设计确保客户端即使在网络不稳定的情况下也能可靠地获取最终结果
-
-### 流式输出使用示例
-
-#### JavaScript/浏览器客户端
-```javascript
-const response = await fetch('/v1/stream', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ taskId: 'tsk_1234567890ABCDEFGHJKMNPQRST' })
-});
-
-const reader = response.body.getReader();
-const decoder = new TextDecoder();
-
-while (true) {
-  const { done, value } = await reader.read();
-  if (done) break;
-
-  const text = decoder.decode(value);
-  // 处理SSE事件...
-}
-```
-
-#### Python客户端
-```python
-import requests
-import sseclient
-
-response = requests.post('/v1/stream', json={'taskId': 'tsk_123...'}, stream=True)
-client = sseclient.SSEClient(response)
-
-for event in client.events():
-    if event.event == 'data':
-        print(f"Content: {json.loads(event.data)['content']}")
-    elif event.event == 'done':
-        print("Stream completed!")
-        break
-```
-
-更多详细示例请参考 [docs/streaming.md](docs/streaming.md)。
 
 ### 演示脚本
 
